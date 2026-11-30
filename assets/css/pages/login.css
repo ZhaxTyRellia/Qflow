@@ -1,0 +1,791 @@
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background: #050811;
+}
+
+.log-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.log-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(74px);
+  opacity: 0.42;
+  transition: opacity 0.4s ease, filter 0.4s ease;
+}
+
+.log-orb-1 {
+  width: 520px;
+  height: 520px;
+  top: -150px;
+  left: -130px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.72), transparent 70%);
+  animation: logOrbA 16s ease-in-out infinite alternate;
+}
+
+.log-orb-2 {
+  width: 480px;
+  height: 480px;
+  right: -120px;
+  top: 12%;
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.65), transparent 70%);
+  animation: logOrbB 19s ease-in-out infinite alternate;
+}
+
+.log-orb-3 {
+  width: 430px;
+  height: 430px;
+  left: 34%;
+  bottom: -170px;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.44), transparent 70%);
+  animation: logOrbC 21s ease-in-out infinite alternate;
+}
+
+.log-particles {
+  position: absolute;
+  inset: 0;
+}
+
+.log-particles span {
+  position: absolute;
+  bottom: -20px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 12px #38bdf8;
+  opacity: 0;
+  animation: logParticle 12s linear infinite;
+}
+
+.log-particles span:nth-child(1) { left: 12%; animation-delay: 0s; animation-duration: 11s; }
+.log-particles span:nth-child(2) { left: 30%; animation-delay: 2.3s; animation-duration: 14s; background: #818cf8; box-shadow: 0 0 12px #818cf8; }
+.log-particles span:nth-child(3) { left: 52%; animation-delay: 1s; animation-duration: 10s; }
+.log-particles span:nth-child(4) { left: 75%; animation-delay: 3.6s; animation-duration: 13s; background: #34d399; box-shadow: 0 0 12px #34d399; }
+.log-particles span:nth-child(5) { left: 88%; animation-delay: 0.6s; animation-duration: 15s; background: #818cf8; box-shadow: 0 0 12px #818cf8; }
+
+body.is-signing-in .log-orb {
+  opacity: 0.72;
+  filter: blur(64px) saturate(1.35);
+}
+
+body.is-signed-in .log-orb-1,
+body.is-signed-in .log-orb-2 {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.65), transparent 70%);
+}
+
+.log-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 920px;
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgba(18, 25, 48, 0.86), rgba(9, 13, 27, 0.92));
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(129, 140, 248, 0.24);
+  box-shadow:
+    0 32px 80px -18px rgba(0, 0, 0, 0.88),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+    0 0 50px -18px rgba(6, 182, 212, 0.24);
+  overflow: hidden;
+  animation: logCardIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+body.is-signing-in .log-shell {
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow:
+    0 32px 80px -18px rgba(0, 0, 0, 0.9),
+    0 0 55px -8px rgba(6, 182, 212, 0.4);
+}
+
+body.is-signed-in .log-shell {
+  border-color: rgba(16, 185, 129, 0.65);
+  box-shadow:
+    0 32px 80px -18px rgba(0, 0, 0, 0.9),
+    0 0 60px -8px rgba(16, 185, 129, 0.42);
+}
+
+.log-shell.is-error {
+  animation: logShake 0.46s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  border-color: rgba(239, 68, 68, 0.62);
+}
+
+.log-laser {
+  height: 4px;
+  background: linear-gradient(90deg, #6366f1, #06b6d4, #10b981, #6366f1);
+  background-size: 200% 100%;
+  animation: logBarFlow 5s linear infinite;
+}
+
+body.is-signing-in .log-laser {
+  animation: logBarFlow 0.75s linear infinite;
+}
+
+.log-layout {
+  display: grid;
+  grid-template-columns: 0.96fr 1.04fr;
+}
+
+.log-hero {
+  position: relative;
+  padding: 36px 32px;
+  background: linear-gradient(175deg, rgba(24, 34, 66, 0.62), rgba(10, 15, 31, 0.42));
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+}
+
+.log-hero-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.log-emblem-stage {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.log-emblem-pulse {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  animation: logPulseOut 2.3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.log-emblem-ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: #6366f1;
+  border-right-color: rgba(6, 182, 212, 0.4);
+  animation: logSpinCW 7s linear infinite;
+}
+
+.log-emblem-ring-inner {
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-bottom-color: #06b6d4;
+  border-left-color: rgba(16, 185, 129, 0.45);
+  animation: logSpinCCW 5s linear infinite;
+}
+
+body.is-signing-in .log-emblem-ring-outer {
+  animation-duration: 1s;
+}
+
+body.is-signing-in .log-emblem-ring-inner {
+  animation-duration: 0.75s;
+}
+
+.log-emblem-core {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: rgba(12, 18, 36, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 30px rgba(6, 182, 212, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  animation: logFloat 3.6s ease-in-out infinite;
+}
+
+.log-emblem-core img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.log-title {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  background: linear-gradient(95deg, #ffffff 20%, #7dd3fc 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.log-org {
+  font-size: 14px;
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-top: 3px;
+}
+
+.log-sub {
+  font-size: 12.5px;
+  color: var(--qf-muted);
+  margin-top: 2px;
+}
+
+.log-clock-box {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(5, 9, 19, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.log-clock-time {
+  font-size: 28px;
+  font-weight: 800;
+  color: #38bdf8;
+  line-height: 1.05;
+}
+
+.log-clock-date {
+  font-size: 12.5px;
+  color: var(--qf-muted);
+  margin-top: 4px;
+}
+
+.log-clock-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(6, 182, 212, 0.12);
+  border: 1px solid rgba(6, 182, 212, 0.28);
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.log-quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+}
+
+.log-quick-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-decoration: none;
+  color: #f1f5f9;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.log-quick-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.08);
+  box-shadow: 0 12px 26px -12px rgba(6, 182, 212, 0.45);
+}
+
+.log-quick-card:hover .log-quick-arrow {
+  transform: translateX(3px);
+  color: #38bdf8;
+}
+
+.log-quick-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.log-quick-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.16);
+  border: 1px solid rgba(99, 102, 241, 0.34);
+  color: #a5b4fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.log-quick-ico.cyan {
+  background: rgba(6, 182, 212, 0.16);
+  border-color: rgba(6, 182, 212, 0.34);
+  color: #67e8f9;
+}
+
+.log-quick-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.log-quick-sub {
+  font-size: 11px;
+  color: var(--qf-muted);
+}
+
+.log-quick-arrow {
+  color: var(--qf-muted);
+  flex-shrink: 0;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.log-hero-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: var(--qf-muted);
+}
+
+.log-panel {
+  padding: 36px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.log-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.log-panel-title {
+  font-size: 21px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.log-panel-sub {
+  font-size: 12.5px;
+  color: var(--qf-muted);
+  margin-top: 3px;
+}
+
+.log-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: #6ee7b7;
+  transition: all 0.25s ease;
+}
+
+.log-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
+  animation: logDotPulse 1.7s ease-in-out infinite;
+}
+
+body.is-signing-in .log-status-pill {
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(129, 140, 248, 0.45);
+  color: #c7d2fe;
+}
+
+body.is-signing-in .log-status-dot {
+  background: #818cf8;
+  box-shadow: 0 0 12px #818cf8;
+  animation-duration: 0.55s;
+}
+
+.notice-banner {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 12.5px;
+  line-height: 1.5;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  animation: logCardIn 0.35s ease both;
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+.log-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.log-input-icon {
+  position: absolute;
+  left: 14px;
+  color: #64748b;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  transition: color 0.18s ease;
+}
+
+.log-input-wrap:focus-within .log-input-icon {
+  color: #38bdf8;
+}
+
+.log-input {
+  padding-left: 42px;
+  padding-right: 42px;
+  height: 46px;
+  border-radius: 13px;
+}
+
+.log-eye-btn {
+  position: absolute;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: none;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--qf-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.log-eye-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+
+.log-submit {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 48px;
+  margin-top: 6px;
+  font-size: 14.5px;
+  border-radius: 14px;
+}
+
+.log-submit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.26) 50%, transparent 75%);
+  transform: translateX(-100%);
+  transition: transform 0.6s ease;
+}
+
+.log-submit:hover:not(:disabled)::after {
+  transform: translateX(100%);
+}
+
+body.is-signing-in .log-submit::after {
+  animation: logSweep 0.9s linear infinite;
+}
+
+.log-spinner {
+  display: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2.2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #ffffff;
+  animation: logSpinCW 0.65s linear infinite;
+}
+
+body.is-signing-in .log-spinner {
+  display: inline-block;
+}
+
+body.is-signing-in .log-btn-icon {
+  display: none;
+}
+
+.log-panel-note {
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--qf-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.log-success-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: rgba(8, 13, 27, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.97);
+  transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s;
+}
+
+.log-success-overlay.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+.log-check-circle {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.16);
+  border: 2px solid rgba(16, 185, 129, 0.55);
+  box-shadow: 0 0 40px rgba(16, 185, 129, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #34d399;
+  margin-bottom: 18px;
+}
+
+.log-check-svg {
+  width: 38px;
+  height: 38px;
+}
+
+.log-check-path {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+}
+
+.log-success-overlay.show .log-check-path {
+  animation: logCheckDraw 0.52s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards;
+}
+
+.log-success-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 8px;
+}
+
+.log-success-msg {
+  font-size: 13.5px;
+  color: #cbd5e1;
+  max-width: 360px;
+  line-height: 1.6;
+}
+
+.takeover-info {
+  margin: 14px 0 18px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--qf-border);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.takeover-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.takeover-row span:first-child {
+  color: var(--qf-muted);
+}
+
+.takeover-row strong {
+  color: #f8fafc;
+  text-align: right;
+}
+
+@keyframes logCardIn {
+  from { opacity: 0; transform: translateY(20px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes logOrbA {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(60px, 45px) scale(1.1); }
+}
+
+@keyframes logOrbB {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(-55px, 40px) scale(1.08); }
+}
+
+@keyframes logOrbC {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(40px, -50px) scale(1.12); }
+}
+
+@keyframes logParticle {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  15% { opacity: 0.7; }
+  85% { opacity: 0.45; }
+  100% { transform: translateY(-105vh) scale(1.25); opacity: 0; }
+}
+
+@keyframes logBarFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes logSpinCW {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes logSpinCCW {
+  to { transform: rotate(-360deg); }
+}
+
+@keyframes logFloat {
+  0%, 100% { transform: translateY(0) scale(0.98); }
+  50% { transform: translateY(-3px) scale(1.03); }
+}
+
+@keyframes logPulseOut {
+  0% { transform: scale(0.94); opacity: 0.72; }
+  100% { transform: scale(1.36); opacity: 0; }
+}
+
+@keyframes logDotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.75); opacity: 0.55; }
+}
+
+@keyframes logSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes logShake {
+  10%, 90% { transform: translateX(-3px); }
+  20%, 80% { transform: translateX(5px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60% { transform: translateX(6px); }
+}
+
+@keyframes logCheckDraw {
+  to { stroke-dashoffset: 0; }
+}
+
+@media (max-width: 860px) {
+  .log-shell {
+    max-width: 520px;
+  }
+  .log-layout {
+    grid-template-columns: 1fr;
+  }
+  .log-hero {
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 26px 24px;
+    gap: 18px;
+  }
+  .log-panel {
+    padding: 28px 24px;
+  }
+}
+
+@media (max-width: 540px) {
+  body {
+    padding: 14px;
+  }
+  .log-shell {
+    border-radius: 20px;
+  }
+  .log-hero {
+    padding: 22px 18px;
+    gap: 14px;
+  }
+  .log-hero-brand {
+    flex-direction: column;
+    text-align: center;
+    gap: 10px;
+  }
+  .log-emblem-stage {
+    width: 84px;
+    height: 84px;
+  }
+  .log-emblem-core {
+    width: 52px;
+    height: 52px;
+    padding: 9px;
+  }
+  .log-title {
+    font-size: 22px;
+  }
+  .log-clock-box {
+    padding: 13px 15px;
+  }
+  .log-clock-time {
+    font-size: 23px;
+  }
+  .log-quick-grid {
+    grid-template-columns: 1fr;
+  }
+  .log-hero-foot {
+    justify-content: center;
+    text-align: center;
+  }
+  .log-panel {
+    padding: 22px 18px;
+  }
+  .log-panel-title {
+    font-size: 18px;
+  }
+  .log-panel-note {
+    justify-content: center;
+    text-align: center;
+  }
+}

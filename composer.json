@@ -1,0 +1,19 @@
+{
+  "name": "gautavaris/qflow",
+  "description": "Qflow — Lightweight Queue Management System built with Slim v4 & PDO SQLite",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "slim/slim": "^4.14",
+    "slim/psr7": "^1.7"
+  },
+  "autoload": {
+    "psr-4": {
+      "Qflow\\": "src/"
+    }
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}
