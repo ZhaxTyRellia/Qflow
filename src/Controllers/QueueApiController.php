@@ -45,11 +45,13 @@ final class QueueApiController
     public function displayState(Request $request, Response $response): Response
     {
         $params = $request->getQueryParams();
-        $afterEventId = max(0, (int) ($params['after_event_id'] ?? 0));
+        $hasAfter = array_key_exists('after_event_id', $params) && $params['after_event_id'] !== '';
+        $afterEventId = $hasAfter ? max(0, (int) $params['after_event_id']) : null;
+        $clientQueueDate = trim((string) ($params['queue_date'] ?? ''));
 
         return $this->json($response, [
             'ok'   => true,
-            'data' => $this->queueService->getDisplayState($afterEventId),
+            'data' => $this->queueService->getDisplayState($afterEventId, $clientQueueDate),
         ]);
     }
 

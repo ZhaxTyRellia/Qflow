@@ -10,6 +10,7 @@ final class Auth
 {
     public const COOKIE_NAME = 'QFLOW_TOKEN';
     private const SESSION_TTL_SECONDS = 86400;
+    private const TOUCH_INTERVAL_SECONDS = 60;
 
     public static function extractToken(?Request $request = null): ?string
     {
@@ -43,7 +44,7 @@ final class Auth
         $hash = hash('sha256', $token);
 
         $stmt = $pdo->prepare(
-            'SELECT s.id AS session_id, s.expires_at,
+            'SELECT s.id AS session_id, s.last_seen_at, s.expires_at,
                     u.id, u.username, u.full_name, u.role, u.service_id, u.counter_number, u.is_active,
                     sv.code AS service_code, sv.name AS service_name, sv.audio_counter AS service_audio_counter, sv.color AS service_color
              FROM user_sessions s
@@ -59,11 +60,17 @@ final class Auth
             return null;
         }
 
-        $newExpiry = date('Y-m-d H:i:s', time() + self::SESSION_TTL_SECONDS);
-        $upd = $pdo->prepare('UPDATE user_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?');
-        $upd->execute([$now, $newExpiry, (int) $row['session_id']]);
+        $lastSeenTs = !empty($row['last_seen_at']) ? (int) strtotime((string) $row['last_seen_at']) : 0;
+        if ($lastSeenTs <= (time() - self::TOUCH_INTERVAL_SECONDS)) {
+            $newExpiry = date('Y-m-d H:i:s', time() + self::SESSION_TTL_SECONDS);
+            try {
+                $upd = $pdo->prepare('UPDATE user_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?');
+                $upd->execute([$now, $newExpiry, (int) $row['session_id']]);
+            } catch (\PDOException $e) {
+            }
+        }
 
-        unset($row['expires_at']);
+        unset($row['expires_at'], $row['last_seen_at']);
         return $row;
     }
 

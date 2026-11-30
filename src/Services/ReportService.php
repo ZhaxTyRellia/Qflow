@@ -129,8 +129,7 @@ final class ReportService
                 COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
                 COALESCE(SUM(CASE WHEN t.status = 'serving' THEN 1 ELSE 0 END), 0) AS serving,
                 COALESCE(SUM(CASE WHEN t.status = 'waiting' THEN 1 ELSE 0 END), 0) AS waiting,
-                COALESCE(SUM(CASE WHEN t.status = 'skipped' THEN 1 ELSE 0 END), 0) AS skipped,
-                ROUND(AVG(CASE WHEN t.called_at IS NOT NULL THEN (julianday(t.called_at) - julianday(t.created_at)) * 1440.0 END), 1) AS avg_wait_minutes
+                ROUND(AVG(CASE WHEN COALESCE(t.first_called_at, t.called_at) IS NOT NULL THEN (julianday(COALESCE(t.first_called_at, t.called_at)) - julianday(t.created_at)) * 1440.0 END), 1) AS avg_wait_minutes
              FROM tickets t
              WHERE t.queue_date BETWEEN :s AND :e {$whereSvc}"
         );
@@ -162,7 +161,7 @@ final class ReportService
                     COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
                     COALESCE(SUM(CASE WHEN t.status = 'serving' THEN 1 ELSE 0 END), 0) AS serving,
                     COALESCE(SUM(CASE WHEN t.status = 'waiting' THEN 1 ELSE 0 END), 0) AS waiting,
-                    ROUND(AVG(CASE WHEN t.called_at IS NOT NULL THEN (julianday(t.called_at) - julianday(t.created_at)) * 1440.0 END), 1) AS avg_wait_minutes
+                    ROUND(AVG(CASE WHEN COALESCE(t.first_called_at, t.called_at) IS NOT NULL THEN (julianday(COALESCE(t.first_called_at, t.called_at)) - julianday(t.created_at)) * 1440.0 END), 1) AS avg_wait_minutes
              FROM services s
              LEFT JOIN tickets t ON t.service_id = s.id AND t.queue_date BETWEEN :s AND :e
              {$svcFilterClause}
@@ -186,7 +185,9 @@ final class ReportService
 
         $stmtTickets = $this->pdo->prepare(
             "SELECT t.id, t.queue_date, t.ticket_code, t.status, t.is_transferred,
-                    t.counter_label, t.call_count, t.created_at, t.called_at, t.completed_at,
+                    t.counter_label, t.call_count, t.created_at,
+                    COALESCE(t.first_called_at, t.called_at) AS called_at,
+                    t.completed_at,
                     so.name AS origin_service_name,
                     sc.name AS service_name,
                     sf.name AS transferred_from_name,
@@ -198,7 +199,7 @@ final class ReportService
              LEFT JOIN users u ON u.id = t.served_by_user_id
              WHERE t.queue_date BETWEEN :s AND :e {$whereSvc}
              ORDER BY t.queue_date ASC, t.id ASC
-             LIMIT 1000"
+             LIMIT 5000"
         );
         $stmtTickets->execute($bind);
 
@@ -211,7 +212,7 @@ final class ReportService
              LEFT JOIN users u ON u.id = tr.transferred_by_user_id
              WHERE date(tr.created_at) BETWEEN :s AND :e {$trWhere}
              ORDER BY tr.id ASC
-             LIMIT 300"
+             LIMIT 1000"
         );
         $stmtTransfers->execute($trBind);
 
@@ -231,7 +232,6 @@ final class ReportService
                 'completed'        => (int) ($sumRow['completed'] ?? 0),
                 'serving'          => (int) ($sumRow['serving'] ?? 0),
                 'waiting'          => (int) ($sumRow['waiting'] ?? 0),
-                'skipped'          => (int) ($sumRow['skipped'] ?? 0),
                 'transfers'        => $transferCount,
                 'avg_wait_minutes' => $sumRow['avg_wait_minutes'] !== null ? (float) $sumRow['avg_wait_minutes'] : 0.0,
             ],

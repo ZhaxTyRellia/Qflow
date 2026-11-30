@@ -244,6 +244,9 @@
                   <span>Alihkan</span>
                 </button>
               </div>
+              <div id="acRecallLimitNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.38);color:#fca5a5;font-size:12px;font-weight:600;line-height:1.45;">
+                Batas toleransi panggil ulang (3x) telah tercapai. Panggil Ulang &amp; Alih Layanan dikunci — silakan tekan <strong>Panggil Berikutnya</strong> untuk melewati antrian ini.
+              </div>
             </div>
           </div>
 
@@ -858,39 +861,67 @@
         const btnRecall = document.getElementById('acBtnRecall');
         const selTransfer = document.getElementById('acTransferTarget');
         const btnTransfer = document.getElementById('acBtnTransfer');
+        const recallNotice = document.getElementById('acRecallLimitNotice');
+
+        const maxRecall = Number(d.max_recall ?? 3);
+        const recallCount = acCurrentTicket
+          ? Number(acCurrentTicket.recall_count ?? Math.max(0, Number(acCurrentTicket.call_count || 1) - 1))
+          : 0;
+        const recallBlocked = Boolean(acCurrentTicket && (acCurrentTicket.recall_limit_reached || recallCount >= maxRecall));
 
         if (acCurrentTicket) {
           curCode.textContent = acCurrentTicket.ticket_code;
-          callBadge.textContent = 'Panggilan: ' + (acCurrentTicket.call_count || 1) + 'x';
+          if (recallBlocked) {
+            callBadge.className = 'qf-badge qf-badge-red mono';
+            callBadge.textContent = `Batas Recall ${recallCount}/${maxRecall}`;
+          } else if (recallCount > 0) {
+            callBadge.className = 'qf-badge qf-badge-amber mono';
+            callBadge.textContent = `Recall: ${recallCount}/${maxRecall}`;
+          } else {
+            callBadge.className = 'qf-badge qf-badge-cyan mono';
+            callBadge.textContent = 'Panggilan: 1x';
+          }
+
           let meta = (acCurrentTicket.counter_label || acCurrentTicket.service_name) + ' · Dipanggil ' + (acCurrentTicket.called_at || '').slice(11, 19);
           if (Number(acCurrentTicket.is_transferred) && acCurrentTicket.transferred_from_name) {
             meta += ' · Alih layanan dari ' + acCurrentTicket.transferred_from_name;
           }
           curMeta.textContent = meta;
-          btnRecall.disabled = false;
-          selTransfer.disabled = false;
 
           const prevTarget = selTransfer.value;
           selTransfer.innerHTML = '<option value="">-- Pilih layanan tujuan --</option>' +
             (d.transfer_targets || []).map((t) => `<option value="${t.id}">[${Qflow.esc(t.code)}] ${Qflow.esc(t.name)}</option>`).join('');
-          if (prevTarget) selTransfer.value = prevTarget;
-          btnTransfer.disabled = !selTransfer.value;
+          if (prevTarget && !recallBlocked) selTransfer.value = prevTarget;
+
+          btnRecall.disabled = recallBlocked;
+          selTransfer.disabled = recallBlocked;
+          if (recallBlocked) {
+            selTransfer.value = '';
+            btnTransfer.disabled = true;
+            recallNotice.style.display = 'block';
+          } else {
+            btnTransfer.disabled = !selTransfer.value;
+            recallNotice.style.display = 'none';
+          }
         } else {
           curCode.textContent = '---';
+          callBadge.className = 'qf-badge qf-badge-cyan mono';
           callBadge.textContent = 'Panggilan: 0x';
           curMeta.textContent = 'Klik tombol Panggil Berikutnya untuk memanggil antrian dari layanan terpilih';
           btnRecall.disabled = true;
           selTransfer.disabled = true;
           btnTransfer.disabled = true;
+          recallNotice.style.display = 'none';
         }
 
         const list = d.waiting_list || [];
-        document.getElementById('acWaitBadge').textContent = list.length + ' Menunggu';
+        const totalWaiting = Number(d.waiting_count ?? list.length);
+        document.getElementById('acWaitBadge').textContent = totalWaiting + ' Menunggu';
         const waitEl = document.getElementById('acWaitList');
-        if (!list.length) {
+        if (totalWaiting === 0 || !list.length) {
           waitEl.innerHTML = '<div style="text-align:center;padding:34px 16px;color:var(--qf-muted);font-size:13px;">Tidak ada antrian menunggu untuk layanan ini.</div>';
         } else {
-          waitEl.innerHTML = list.map((w, idx) => `
+          let html = list.map((w, idx) => `
             <div class="wait-item ${Number(w.is_transferred) ? 'is-transfer' : ''}">
               <div style="display:flex;align-items:center;gap:12px;">
                 <span class="mono" style="font-size:12px;color:var(--qf-muted);width:22px;">#${idx + 1}</span>
@@ -905,6 +936,10 @@
               </div>
             </div>
           `).join('');
+          if (totalWaiting > list.length) {
+            html += `<div style="text-align:center;padding:10px 12px;font-size:12px;color:var(--qf-muted);border-top:1px dashed var(--qf-border);">Menampilkan ${list.length} antrian terdepan dari total ${totalWaiting} menunggu (+${totalWaiting - list.length} lainnya)</div>`;
+          }
+          waitEl.innerHTML = html;
         }
       } catch (_) {}
     }
@@ -919,7 +954,8 @@
     });
 
     document.getElementById('acTransferTarget').addEventListener('change', (e) => {
-      document.getElementById('acBtnTransfer').disabled = !acCurrentTicket || !e.target.value;
+      const recallBlocked = Boolean(acCurrentTicket && acCurrentTicket.recall_limit_reached);
+      document.getElementById('acBtnTransfer').disabled = !acCurrentTicket || recallBlocked || !e.target.value;
     });
 
     document.getElementById('acBtnCall').addEventListener('click', async () => {
@@ -944,7 +980,7 @@
     });
 
     document.getElementById('acBtnRecall').addEventListener('click', async () => {
-      if (acBusy || !acCurrentTicket) return;
+      if (acBusy || !acCurrentTicket || acCurrentTicket.recall_limit_reached) return;
       acBusy = true;
       try {
         const res = await Qflow.api('/api/admin/caller/recall', {
@@ -954,10 +990,15 @@
             counter_number: document.getElementById('acCounterNumber').value || null,
           },
         });
-        Qflow.toast('info', 'Panggil Ulang ' + acCurrentTicket.ticket_code, res.message);
+        if (res.ticket && res.ticket.recall_limit_reached) {
+          Qflow.toast('warning', 'Batas Recall Tercapai (3/3)', 'Recall & Alih Layanan dikunci. Gunakan Panggil Berikutnya jika pengunjung belum hadir.');
+        } else {
+          Qflow.toast('info', 'Panggil Ulang ' + acCurrentTicket.ticket_code, res.message);
+        }
         await loadAdminCaller(false);
       } catch (err) {
         Qflow.toast('error', 'Gagal Panggil Ulang', err.message);
+        await loadAdminCaller(false);
       } finally {
         acBusy = false;
       }
@@ -965,7 +1006,7 @@
 
     document.getElementById('acBtnTransfer').addEventListener('click', async () => {
       const targetId = Number(document.getElementById('acTransferTarget').value || 0);
-      if (acBusy || !acCurrentTicket || !targetId) return;
+      if (acBusy || !acCurrentTicket || acCurrentTicket.recall_limit_reached || !targetId) return;
       acBusy = true;
       try {
         const res = await Qflow.api('/api/admin/caller/transfer', {
@@ -977,6 +1018,7 @@
         await loadAdminCaller(false);
       } catch (err) {
         Qflow.toast('error', 'Gagal Mengalihkan', err.message);
+        await loadAdminCaller(false);
       } finally {
         acBusy = false;
       }
@@ -1413,8 +1455,8 @@
           </tr>
         `).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--qf-muted);">Tidak ada data layanan.</td></tr>';
 
-        const statusLabel = { completed: 'Selesai', serving: 'Dilayani', waiting: 'Menunggu', skipped: 'Dilewati' };
-        const statusCls = { completed: 'qf-badge-green', serving: 'qf-badge-amber', waiting: 'qf-badge-cyan', skipped: 'qf-badge-red' };
+        const statusLabel = { completed: 'Selesai', serving: 'Dilayani', waiting: 'Menunggu' };
+        const statusCls = { completed: 'qf-badge-green', serving: 'qf-badge-amber', waiting: 'qf-badge-cyan' };
         const rows = d.tickets || [];
         document.getElementById('rpRowCount').textContent = rows.length + ' Data';
         document.getElementById('rpTicketTable').innerHTML = rows.slice(0, 150).map((t) => `

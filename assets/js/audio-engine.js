@@ -4,6 +4,7 @@ window.QflowAudioEngine = (function () {
   let unlocked = false;
   let voiceVolume = 1.0;
   let onStateChange = null;
+  let sharedAudioCtx = null;
 
   function setOptions(opts = {}) {
     if (typeof opts.voiceVolume === 'number' && !Number.isNaN(opts.voiceVolume)) {
@@ -19,8 +20,12 @@ window.QflowAudioEngine = (function () {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === 'suspended') ctx.resume();
+        if (!sharedAudioCtx) {
+          sharedAudioCtx = new AudioCtx();
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume();
+        }
       }
     } catch (_) {}
     if (!isPlaying && queue.length > 0) {

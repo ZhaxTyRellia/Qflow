@@ -7,6 +7,8 @@ use PDO;
 
 final class SchemaSeeder
 {
+    private const SCHEMA_VERSION = 2;
+
     private PDO $pdo;
     private array $config;
 
@@ -18,8 +20,15 @@ final class SchemaSeeder
 
     public function ensureSchemaAndSeed(): void
     {
+        $currentVersion = (int) $this->pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($currentVersion >= self::SCHEMA_VERSION) {
+            return;
+        }
+
         $this->createTables();
+        $this->migrateTicketsTableIfNeeded();
         $this->seedDefaults();
+        $this->pdo->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION . ';');
     }
 
     private function createTables(): void
@@ -70,7 +79,7 @@ final class SchemaSeeder
                 prefix TEXT NOT NULL,
                 number INTEGER NOT NULL,
                 ticket_code TEXT NOT NULL,
-                status TEXT NOT NULL CHECK (status IN ('waiting', 'serving', 'completed', 'skipped')) DEFAULT 'waiting',
+                status TEXT NOT NULL CHECK (status IN ('waiting', 'serving', 'completed')) DEFAULT 'waiting',
                 priority INTEGER NOT NULL DEFAULT 0,
                 is_transferred INTEGER NOT NULL DEFAULT 0,
                 transferred_from_service_id INTEGER NULL REFERENCES services(id) ON DELETE SET NULL,
@@ -79,6 +88,7 @@ final class SchemaSeeder
                 counter_audio TEXT NULL,
                 counter_number INTEGER NULL,
                 call_count INTEGER NOT NULL DEFAULT 0,
+                first_called_at TEXT NULL,
                 called_at TEXT NULL,
                 completed_at TEXT NULL,
                 created_at TEXT NOT NULL,
@@ -149,6 +159,101 @@ final class SchemaSeeder
         SQL);
     }
 
+    private function migrateTicketsTableIfNeeded(): void
+    {
+        $ddl = (string) $this->pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tickets'")->fetchColumn();
+        if ($ddl === '') {
+            return;
+        }
+
+        $cols = $this->pdo->query('PRAGMA table_info(tickets)')->fetchAll();
+        $hasFirstCalledAt = false;
+        foreach ($cols as $c) {
+            if (($c['name'] ?? '') === 'first_called_at') {
+                $hasFirstCalledAt = true;
+                break;
+            }
+        }
+
+        $hasSkippedConstraint = stripos($ddl, "'skipped'") !== false;
+        if (!$hasSkippedConstraint && $hasFirstCalledAt) {
+            return;
+        }
+
+        $firstCalledExpr = $hasFirstCalledAt ? 'COALESCE(first_called_at, called_at)' : 'called_at';
+
+        $this->pdo->exec('PRAGMA foreign_keys = OFF;');
+        try {
+            $started = false;
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            $started = true;
+            try {
+                $this->pdo->exec(<<<'SQL'
+                    CREATE TABLE tickets_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        queue_date TEXT NOT NULL,
+                        service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+                        origin_service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+                        prefix TEXT NOT NULL,
+                        number INTEGER NOT NULL,
+                        ticket_code TEXT NOT NULL,
+                        status TEXT NOT NULL CHECK (status IN ('waiting', 'serving', 'completed')) DEFAULT 'waiting',
+                        priority INTEGER NOT NULL DEFAULT 0,
+                        is_transferred INTEGER NOT NULL DEFAULT 0,
+                        transferred_from_service_id INTEGER NULL REFERENCES services(id) ON DELETE SET NULL,
+                        served_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+                        counter_label TEXT NULL,
+                        counter_audio TEXT NULL,
+                        counter_number INTEGER NULL,
+                        call_count INTEGER NOT NULL DEFAULT 0,
+                        first_called_at TEXT NULL,
+                        called_at TEXT NULL,
+                        completed_at TEXT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                SQL);
+
+                $this->pdo->exec(<<<SQL
+                    INSERT INTO tickets_new (
+                        id, queue_date, service_id, origin_service_id, prefix, number, ticket_code,
+                        status, priority, is_transferred, transferred_from_service_id, served_by_user_id,
+                        counter_label, counter_audio, counter_number, call_count,
+                        first_called_at, called_at, completed_at, created_at, updated_at
+                    )
+                    SELECT
+                        id, queue_date, service_id, origin_service_id, prefix, number, ticket_code,
+                        CASE WHEN status = 'skipped' THEN 'completed' ELSE status END,
+                        priority, is_transferred, transferred_from_service_id, served_by_user_id,
+                        counter_label, counter_audio, counter_number, call_count,
+                        {$firstCalledExpr}, called_at, completed_at, created_at, updated_at
+                    FROM tickets;
+                SQL);
+
+                $this->pdo->exec('DROP TABLE tickets;');
+                $this->pdo->exec('ALTER TABLE tickets_new RENAME TO tickets;');
+                $this->pdo->exec(<<<'SQL'
+                    CREATE INDEX IF NOT EXISTS idx_tickets_queue
+                        ON tickets (queue_date, service_id, status, priority DESC, id ASC);
+                    CREATE INDEX IF NOT EXISTS idx_tickets_serving
+                        ON tickets (queue_date, status, called_at DESC);
+                SQL);
+                $this->pdo->exec('COMMIT');
+                $started = false;
+            } catch (\Throwable $e) {
+                if ($started) {
+                    try {
+                        $this->pdo->exec('ROLLBACK');
+                    } catch (\Throwable $ignored) {
+                    }
+                }
+                throw $e;
+            }
+        } finally {
+            $this->pdo->exec('PRAGMA foreign_keys = ON;');
+        }
+    }
+
     private function seedDefaults(): void
     {
         $now = date('Y-m-d H:i:s');
@@ -173,52 +278,14 @@ final class SchemaSeeder
             $stmtSetting->execute([':k' => $k, ':v' => $v, ':t' => $now]);
         }
 
-        $serviceCount = (int) $this->pdo->query('SELECT COUNT(*) FROM services')->fetchColumn();
-        if ($serviceCount === 0) {
-            $services = [
-                ['A', 'Pendaftaran', 'Loket pendaftaran & informasi pengunjung', 'Loket', '#6366f1', 1],
-                ['B', 'Poli Umum', 'Layanan pemeriksaan dokter umum', 'Poli Umum', '#0ea5e9', 2],
-                ['C', 'Poli Gigi', 'Layanan pemeriksaan & perawatan gigi', 'Poli Gigi', '#14b8a6', 3],
-                ['D', 'Kasir', 'Pembayaran & administrasi transaksi', 'Kasir', '#f59e0b', 4],
-                ['E', 'Pelayanan Obat', 'Pengambilan obat & konsultasi farmasi', 'Pelayanan Obat', '#10b981', 5],
-            ];
-
-            $stmtSvc = $this->pdo->prepare(
-                'INSERT INTO services (code, name, description, audio_counter, color, is_active, sort_order, created_at)
-                 VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
-            );
-            foreach ($services as $s) {
-                $stmtSvc->execute([$s[0], $s[1], $s[2], $s[3], $s[4], $s[5], $now]);
-            }
-        }
-
         $userCount = (int) $this->pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
         if ($userCount === 0) {
-            $svcMap = [];
-            foreach ($this->pdo->query('SELECT id, code FROM services')->fetchAll() as $row) {
-                $svcMap[$row['code']] = (int) $row['id'];
-            }
-
             $adminHash = password_hash('admin123', PASSWORD_BCRYPT);
-            $staffHash = password_hash('staff123', PASSWORD_BCRYPT);
-
-            $users = [
-                ['admin',    $adminHash, 'Administrator',        'admin', null,                null],
-                ['loket1',   $staffHash, 'Petugas Loket 1',      'staff', $svcMap['A'] ?? null, 1],
-                ['loket2',   $staffHash, 'Petugas Loket 2',      'staff', $svcMap['A'] ?? null, 2],
-                ['poliumum', $staffHash, 'Petugas Poli Umum',    'staff', $svcMap['B'] ?? null, null],
-                ['poligigi', $staffHash, 'Petugas Poli Gigi',    'staff', $svcMap['C'] ?? null, null],
-                ['kasir1',   $staffHash, 'Petugas Kasir 1',      'staff', $svcMap['D'] ?? null, 1],
-                ['farmasi',  $staffHash, 'Petugas Farmasi',      'staff', $svcMap['E'] ?? null, null],
-            ];
-
             $stmtUser = $this->pdo->prepare(
                 'INSERT INTO users (username, password_hash, full_name, role, service_id, counter_number, is_active, created_at)
                  VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
             );
-            foreach ($users as $u) {
-                $stmtUser->execute([$u[0], $u[1], $u[2], $u[3], $u[4], $u[5], $now]);
-            }
+            $stmtUser->execute(['admin', $adminHash, 'Administrator', 'admin', null, null, $now]);
         }
     }
 
@@ -244,6 +311,7 @@ final class SchemaSeeder
             $this->pdo->exec("DROP TABLE IF EXISTS {$t};");
         }
         $this->pdo->exec('PRAGMA foreign_keys = ON;');
+        $this->pdo->exec('PRAGMA user_version = 0;');
 
         $this->ensureSchemaAndSeed();
     }

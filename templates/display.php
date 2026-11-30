@@ -138,6 +138,8 @@
     Qflow.startClock('dispTime', 'dispDate');
 
     let lastEventId = 0;
+    let lastQueueDate = '';
+    let lastOrgLogo = <?= json_encode((string) ($settings['org_logo'] ?? '')) ?>;
     let initialized = false;
     let adPlaylist = [];
     let adSignature = '';
@@ -145,6 +147,7 @@
     let normalAdVol = 0.65;
     let duckAdVol = 0.08;
     let isAnnouncing = false;
+    const activeRecallUntil = new Map();
 
     const videoEl = document.getElementById('adVideoPlayer');
     const videoPlaceholder = document.getElementById('videoPlaceholder');
@@ -262,7 +265,10 @@
 
     async function pollDisplay() {
       try {
-        const res = await Qflow.api('/api/display/state?after_event_id=' + lastEventId);
+        const pollUrl = initialized
+          ? ('/api/display/state?after_event_id=' + lastEventId + '&queue_date=' + encodeURIComponent(lastQueueDate))
+          : '/api/display/state';
+        const res = await Qflow.api(pollUrl);
         const d = res.data;
 
         if (d.settings) {
@@ -277,18 +283,52 @@
           }
           document.getElementById('orgName').textContent = d.settings.org_name || 'Instansi';
           document.getElementById('orgSubtitle').textContent = d.settings.org_subtitle || '';
-        }
 
-        if (!initialized) {
-          lastEventId = Number(d.latest_event_id || 0);
-          initialized = true;
-        } else if (Array.isArray(d.new_events) && d.new_events.length > 0) {
-          for (const ev of d.new_events) {
-            lastEventId = Math.max(lastEventId, Number(ev.id));
-            if (Array.isArray(ev.playlist) && ev.playlist.length > 0) {
-              QflowAudioEngine.enqueue(ev.playlist, ev);
+          const newLogo = d.settings.org_logo || '';
+          if (newLogo !== lastOrgLogo) {
+            lastOrgLogo = newLogo;
+            const logoBox = document.getElementById('orgLogoBox');
+            if (logoBox) {
+              const logoSrc = newLogo ? Qflow.url('/' + newLogo) : Qflow.url('/assets/brand/qflow.png');
+              logoBox.innerHTML = `<img src="${Qflow.esc(logoSrc)}" alt="Logo Instansi">`;
             }
           }
+        }
+
+        const serverLatestId = Number(d.latest_event_id || 0);
+        const serverDate = d.queue_date || '';
+
+        if (!initialized) {
+          lastEventId = serverLatestId;
+          lastQueueDate = serverDate;
+          initialized = true;
+        } else {
+          if ((serverDate && serverDate !== lastQueueDate) || serverLatestId < lastEventId) {
+            lastEventId = 0;
+            activeRecallUntil.clear();
+          }
+          if (serverDate) {
+            lastQueueDate = serverDate;
+          }
+
+          if (Array.isArray(d.new_events) && d.new_events.length > 0) {
+            for (const ev of d.new_events) {
+              lastEventId = Math.max(lastEventId, Number(ev.id));
+              if (ev.event_type === 'recall' && ev.ticket_id) {
+                activeRecallUntil.set(String(ev.ticket_id), Date.now() + 15000);
+              }
+              if (Array.isArray(ev.playlist) && ev.playlist.length > 0) {
+                QflowAudioEngine.enqueue(ev.playlist, ev);
+              }
+            }
+          } else if (serverLatestId === 0) {
+            lastEventId = 0;
+          }
+        }
+
+        const nowMs = Date.now();
+        for (const [k, exp] of activeRecallUntil.entries()) {
+          if (exp <= nowMs) activeRecallUntil.delete(k);
         }
 
         const cur = d.current_call;
@@ -296,10 +336,12 @@
           document.getElementById('nowCode').textContent = cur.ticket_code;
           document.getElementById('nowCounter').textContent = cur.counter_label || cur.service_name;
           document.getElementById('nowService').textContent = cur.service_name + (Number(cur.is_transferred) ? ' · Alih Layanan' : '');
+          nowCard.classList.toggle('is-recall', Number(cur.call_count || 1) > 1);
         } else {
           document.getElementById('nowCode').textContent = '---';
           document.getElementById('nowCounter').textContent = 'Menunggu Panggilan';
           document.getElementById('nowService').textContent = 'Silakan ambil nomor antrian pada anjungan tiket';
+          nowCard.classList.remove('is-recall');
         }
 
         const active = d.active_serving || [];
@@ -308,15 +350,18 @@
         if (active.length === 0) {
           activeGrid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:16px;color:var(--qf-muted);font-size:13px;">Belum ada loket yang sedang melayani</div>';
         } else {
-          activeGrid.innerHTML = active.slice(0, 6).map((a) => `
-            <div class="active-tile" style="--tile-color:${Qflow.esc(a.service_color || '#6366f1')}">
-              <div class="mono active-tile-code">${Qflow.esc(a.ticket_code)}</div>
-              <div>
-                <div class="active-tile-loc">${Qflow.esc(a.counter_label || a.service_name)}</div>
-                <div class="active-tile-svc">${Qflow.esc(a.service_name)}</div>
+          activeGrid.innerHTML = active.slice(0, 6).map((a) => {
+            const isRecalling = Number(a.call_count || 1) > 1 || (activeRecallUntil.get(String(a.id)) || 0) > nowMs;
+            return `
+              <div class="active-tile ${isRecalling ? 'is-recalling' : ''}" style="--tile-color:${Qflow.esc(a.service_color || '#6366f1')}">
+                <div class="mono active-tile-code">${Qflow.esc(a.ticket_code)}</div>
+                <div>
+                  <div class="active-tile-loc">${Qflow.esc(a.counter_label || a.service_name)}</div>
+                  <div class="active-tile-svc">${Qflow.esc(a.service_name)}</div>
+                </div>
               </div>
-            </div>
-          `).join('');
+            `;
+          }).join('');
         }
 
         const hist = d.recent_calls || [];
@@ -324,18 +369,24 @@
         if (hist.length === 0) {
           histList.innerHTML = '<div style="text-align:center;padding:16px;color:var(--qf-muted);font-size:12.5px;">Belum ada riwayat panggilan hari ini</div>';
         } else {
-          histList.innerHTML = hist.map((h) => `
-            <div class="hist-item">
-              <div style="display:flex;align-items:center;gap:10px;">
-                <span class="mono" style="font-weight:800;font-size:15px;color:#f8fafc;">${Qflow.esc(h.ticket_code)}</span>
-                <span class="qf-badge ${h.event_type === 'recall' ? 'qf-badge-amber' : 'qf-badge-cyan'}">${h.event_type === 'recall' ? 'PANGGIL ULANG' : 'DIPANGGIL'}</span>
+          histList.innerHTML = hist.map((h) => {
+            const isRecall = h.event_type === 'recall';
+            const recallTimes = Math.max(1, Number(h.attempt_count || 2) - 1);
+            const isRecallingNow = isRecall && (h.ticket_status === 'serving' || (activeRecallUntil.get(String(h.ticket_id)) || 0) > nowMs);
+            const badgeText = isRecall ? ('PANGGIL ULANG ' + recallTimes + 'x') : 'DIPANGGIL';
+            return `
+              <div class="hist-item ${isRecallingNow ? 'is-recalling' : ''}">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="mono" style="font-weight:800;font-size:15px;color:#f8fafc;">${Qflow.esc(h.ticket_code)}</span>
+                  <span class="qf-badge ${isRecall ? 'qf-badge-amber' : 'qf-badge-cyan'}">${badgeText}</span>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-weight:700;color:#cbd5e1;">${Qflow.esc(h.counter_label)}</div>
+                  <div style="font-size:11px;color:var(--qf-muted);">${Qflow.esc((h.created_at || '').slice(11, 19))}</div>
+                </div>
               </div>
-              <div style="text-align:right;">
-                <div style="font-weight:700;color:#cbd5e1;">${Qflow.esc(h.counter_label)}</div>
-                <div style="font-size:11px;color:var(--qf-muted);">${Qflow.esc((h.created_at || '').slice(11, 19))}</div>
-              </div>
-            </div>
-          `).join('');
+            `;
+          }).join('');
         }
 
         const svcs = d.services || [];

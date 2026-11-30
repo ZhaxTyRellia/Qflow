@@ -4,11 +4,15 @@ declare(strict_types=1);
 namespace Qflow\Services;
 
 use PDO;
+use Qflow\Database\Connection;
 use Qflow\Support\AudioMapper;
 use RuntimeException;
 
 final class QueueService
 {
+    public const MAX_RECALL_COUNT = 3;
+    private const WAITING_LIST_LIMIT = 200;
+
     private PDO $pdo;
     private AudioMapper $audioMapper;
 
@@ -53,8 +57,7 @@ final class QueueService
         $today = $this->today();
         $now = date('Y-m-d H:i:s');
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
-        try {
+        return Connection::runWriteTransaction($this->pdo, function () use ($serviceId, $today, $now): array {
             $stmtSvc = $this->pdo->prepare('SELECT * FROM services WHERE id = ? AND is_active = 1');
             $stmtSvc->execute([$serviceId]);
             $service = $stmtSvc->fetch();
@@ -85,8 +88,6 @@ final class QueueService
             $stmtWait->execute([$today, $serviceId, $ticketId]);
             $aheadCount = (int) $stmtWait->fetchColumn();
 
-            $this->pdo->exec('COMMIT');
-
             return [
                 'id'           => $ticketId,
                 'ticket_code'  => $ticketCode,
@@ -98,12 +99,7 @@ final class QueueService
                 'ahead_count'  => $aheadCount,
                 'created_at'   => $now,
             ];
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
-            throw $e;
-        }
+        });
     }
 
     public function getStaffState(array $staffUser): array
@@ -111,7 +107,6 @@ final class QueueService
         $today = $this->today();
         $serviceId = (int) ($staffUser['service_id'] ?? 0);
 
-        $current = null;
         $stmtCur = $this->pdo->prepare(
             "SELECT t.*, s.name AS service_name, sf.name AS transferred_from_name
              FROM tickets t
@@ -121,10 +116,17 @@ final class QueueService
              ORDER BY t.called_at DESC LIMIT 1"
         );
         $stmtCur->execute([$today, (int) $staffUser['id']]);
-        $current = $stmtCur->fetch() ?: null;
+        $current = $this->enrichCurrentTicket($stmtCur->fetch() ?: null);
 
         $waiting = [];
+        $waitingCount = 0;
         if ($serviceId > 0) {
+            $stmtWaitCount = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM tickets WHERE queue_date = ? AND service_id = ? AND status = 'waiting'"
+            );
+            $stmtWaitCount->execute([$today, $serviceId]);
+            $waitingCount = (int) $stmtWaitCount->fetchColumn();
+
             $stmtWait = $this->pdo->prepare(
                 "SELECT t.id, t.ticket_code, t.is_transferred, t.priority, t.created_at,
                         sf.name AS transferred_from_name
@@ -132,7 +134,7 @@ final class QueueService
                  LEFT JOIN services sf ON sf.id = t.transferred_from_service_id
                  WHERE t.queue_date = ? AND t.service_id = ? AND t.status = 'waiting'
                  ORDER BY t.priority DESC, t.id ASC
-                 LIMIT 50"
+                 LIMIT " . self::WAITING_LIST_LIMIT
             );
             $stmtWait->execute([$today, $serviceId]);
             $waiting = $stmtWait->fetchAll();
@@ -157,12 +159,14 @@ final class QueueService
         $transferredToday = (int) $stmtTrans->fetchColumn();
 
         return [
-            'current_ticket'    => $current,
-            'waiting_list'      => $waiting,
-            'waiting_count'     => count($waiting),
-            'transfer_targets'  => $transferTargets,
-            'served_today'      => $servedToday,
-            'transferred_today' => $transferredToday,
+            'current_ticket'     => $current,
+            'waiting_list'       => $waiting,
+            'waiting_count'      => $waitingCount,
+            'waiting_list_limit' => self::WAITING_LIST_LIMIT,
+            'max_recall'         => self::MAX_RECALL_COUNT,
+            'transfer_targets'   => $transferTargets,
+            'served_today'       => $servedToday,
+            'transferred_today'  => $transferredToday,
         ];
     }
 
@@ -176,8 +180,7 @@ final class QueueService
         $today = $this->today();
         $now = date('Y-m-d H:i:s');
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
-        try {
+        return Connection::runWriteTransaction($this->pdo, function () use ($staffUser, $serviceId, $today, $now): array {
             $stmtSvc = $this->pdo->prepare('SELECT * FROM services WHERE id = ? AND is_active = 1');
             $stmtSvc->execute([$serviceId]);
             $service = $stmtSvc->fetch();
@@ -202,7 +205,6 @@ final class QueueService
             $ticket = $stmtNext->fetch();
 
             if (!$ticket) {
-                $this->pdo->exec('COMMIT');
                 return [
                     'ticket'  => null,
                     'message' => 'Antrian menunggu saat ini kosong.',
@@ -221,6 +223,7 @@ final class QueueService
                      counter_audio = ?,
                      counter_number = ?,
                      call_count = call_count + 1,
+                     first_called_at = COALESCE(first_called_at, ?),
                      called_at = ?,
                      updated_at = ?
                  WHERE id = ?"
@@ -230,6 +233,7 @@ final class QueueService
                 $counterLabel,
                 $counterAudio,
                 $counterNumber,
+                $now,
                 $now,
                 $now,
                 (int) $ticket['id'],
@@ -251,27 +255,23 @@ final class QueueService
                 $now
             );
 
-            $this->pdo->exec('COMMIT');
-
             $ticket['status'] = 'serving';
             $ticket['counter_label'] = $counterLabel;
             $ticket['counter_audio'] = $counterAudio;
             $ticket['counter_number'] = $counterNumber;
             $ticket['call_count'] = ((int) $ticket['call_count']) + 1;
+            if (empty($ticket['first_called_at'])) {
+                $ticket['first_called_at'] = $now;
+            }
             $ticket['called_at'] = $now;
 
             return [
-                'ticket'   => $ticket,
+                'ticket'   => $this->enrichCurrentTicket($ticket),
                 'event_id' => $eventId,
                 'playlist' => $this->audioMapper->buildPlaylist($ticket['prefix'], (int) $ticket['number'], $counterAudio, $counterNumber),
                 'message'  => "Memanggil nomor antrian {$ticket['ticket_code']} ke {$counterLabel}.",
             ];
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
-            throw $e;
-        }
+        });
     }
 
     public function recallCurrent(array $staffUser): array
@@ -279,8 +279,7 @@ final class QueueService
         $today = $this->today();
         $now = date('Y-m-d H:i:s');
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
-        try {
+        return Connection::runWriteTransaction($this->pdo, function () use ($staffUser, $today, $now): array {
             $stmtCur = $this->pdo->prepare(
                 "SELECT t.*, s.name AS service_name, s.audio_counter AS service_audio_counter
                  FROM tickets t
@@ -293,6 +292,11 @@ final class QueueService
 
             if (!$ticket) {
                 throw new RuntimeException('Belum ada nomor antrian yang sedang dilayani untuk dipanggil ulang.');
+            }
+
+            $recallCount = max(0, ((int) $ticket['call_count']) - 1);
+            if ($recallCount >= self::MAX_RECALL_COUNT) {
+                throw new RuntimeException('Batas toleransi panggil ulang (3x) telah tercapai. Silakan tekan Panggil Berikutnya untuk melanjutkan antrian.');
             }
 
             $counterAudio = (string) ($ticket['counter_audio'] ?: $ticket['service_audio_counter']);
@@ -320,23 +324,16 @@ final class QueueService
                 $now
             );
 
-            $this->pdo->exec('COMMIT');
-
             $ticket['call_count'] = ((int) $ticket['call_count']) + 1;
             $ticket['called_at'] = $now;
 
             return [
-                'ticket'   => $ticket,
+                'ticket'   => $this->enrichCurrentTicket($ticket),
                 'event_id' => $eventId,
                 'playlist' => $this->audioMapper->buildPlaylist($ticket['prefix'], (int) $ticket['number'], $counterAudio, $counterNumber),
                 'message'  => "Memanggil ulang nomor antrian {$ticket['ticket_code']} ke {$counterLabel}.",
             ];
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
-            throw $e;
-        }
+        });
     }
 
     public function transferCurrent(array $staffUser, int $targetServiceId, string $note = ''): array
@@ -352,8 +349,7 @@ final class QueueService
         $today = $this->today();
         $now = date('Y-m-d H:i:s');
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
-        try {
+        return Connection::runWriteTransaction($this->pdo, function () use ($staffUser, $fromServiceId, $targetServiceId, $note, $today, $now): array {
             $stmtTarget = $this->pdo->prepare('SELECT * FROM services WHERE id = ? AND is_active = 1');
             $stmtTarget->execute([$targetServiceId]);
             $targetSvc = $stmtTarget->fetch();
@@ -371,6 +367,11 @@ final class QueueService
 
             if (!$ticket) {
                 throw new RuntimeException('Tidak ada nomor antrian aktif yang dapat dialihkan.');
+            }
+
+            $recallCount = max(0, ((int) $ticket['call_count']) - 1);
+            if ($recallCount >= self::MAX_RECALL_COUNT) {
+                throw new RuntimeException('Antrian ini telah mencapai batas maksimal panggil ulang (3x) sehingga tidak dapat dialihkan. Silakan tekan Panggil Berikutnya.');
             }
 
             $stmtLog = $this->pdo->prepare(
@@ -398,24 +399,18 @@ final class QueueService
                      counter_label = NULL,
                      counter_audio = NULL,
                      counter_number = NULL,
+                     call_count = 0,
                      updated_at = ?
                  WHERE id = ?"
             );
             $stmtUpd->execute([$targetServiceId, $fromServiceId, $now, (int) $ticket['id']]);
 
-            $this->pdo->exec('COMMIT');
-
-        return [
-            'ticket_code'    => $ticket['ticket_code'],
-            'target_service' => $targetSvc['name'],
-            'message'        => "Nomor antrian {$ticket['ticket_code']} berhasil dialihkan ke {$targetSvc['name']}.",
-        ];
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
-            throw $e;
-        }
+            return [
+                'ticket_code'    => $ticket['ticket_code'],
+                'target_service' => $targetSvc['name'],
+                'message'        => "Nomor antrian {$ticket['ticket_code']} berhasil dialihkan ke {$targetSvc['name']}.",
+            ];
+        });
     }
 
     public function getAdminCallerState(array $adminUser, int $selectedServiceId = 0): array
@@ -432,7 +427,7 @@ final class QueueService
              ORDER BY t.called_at DESC LIMIT 1"
         );
         $stmtCur->execute([$today, (int) $adminUser['id']]);
-        $current = $stmtCur->fetch() ?: null;
+        $current = $this->enrichCurrentTicket($stmtCur->fetch() ?: null);
 
         if ($selectedServiceId <= 0 && !empty($services)) {
             $selectedServiceId = (int) $services[0]['id'];
@@ -445,7 +440,14 @@ final class QueueService
         }
 
         $waiting = [];
+        $waitingCount = 0;
         if ($selectedServiceId > 0) {
+            $stmtWaitCount = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM tickets WHERE queue_date = ? AND service_id = ? AND status = 'waiting'"
+            );
+            $stmtWaitCount->execute([$today, $selectedServiceId]);
+            $waitingCount = (int) $stmtWaitCount->fetchColumn();
+
             $stmtWait = $this->pdo->prepare(
                 "SELECT t.id, t.ticket_code, t.is_transferred, t.priority, t.created_at,
                         sf.name AS transferred_from_name
@@ -453,7 +455,7 @@ final class QueueService
                  LEFT JOIN services sf ON sf.id = t.transferred_from_service_id
                  WHERE t.queue_date = ? AND t.service_id = ? AND t.status = 'waiting'
                  ORDER BY t.priority DESC, t.id ASC
-                 LIMIT 50"
+                 LIMIT " . self::WAITING_LIST_LIMIT
             );
             $stmtWait->execute([$today, $selectedServiceId]);
             $waiting = $stmtWait->fetchAll();
@@ -470,7 +472,9 @@ final class QueueService
             'selected_service_id' => $selectedServiceId,
             'services'            => $services,
             'waiting_list'        => $waiting,
-            'waiting_count'       => count($waiting),
+            'waiting_count'       => $waitingCount,
+            'waiting_list_limit'  => self::WAITING_LIST_LIMIT,
+            'max_recall'          => self::MAX_RECALL_COUNT,
             'transfer_targets'    => $transferTargets,
         ];
     }
@@ -488,8 +492,7 @@ final class QueueService
         $today = $this->today();
         $now = date('Y-m-d H:i:s');
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
-        try {
+        return Connection::runWriteTransaction($this->pdo, function () use ($adminUser, $serviceId, $counterAudio, $counterNumber, $today, $now): array {
             $stmtSvc = $this->pdo->prepare('SELECT * FROM services WHERE id = ? AND is_active = 1');
             $stmtSvc->execute([$serviceId]);
             $service = $stmtSvc->fetch();
@@ -514,7 +517,6 @@ final class QueueService
             $ticket = $stmtNext->fetch();
 
             if (!$ticket) {
-                $this->pdo->exec('COMMIT');
                 return [
                     'ticket'  => null,
                     'message' => "Antrian menunggu untuk {$service['name']} saat ini kosong.",
@@ -533,6 +535,7 @@ final class QueueService
                      counter_audio = ?,
                      counter_number = ?,
                      call_count = call_count + 1,
+                     first_called_at = COALESCE(first_called_at, ?),
                      called_at = ?,
                      updated_at = ?
                  WHERE id = ?"
@@ -542,6 +545,7 @@ final class QueueService
                 $counterLabel,
                 $finalAudio,
                 $finalNumber,
+                $now,
                 $now,
                 $now,
                 (int) $ticket['id'],
@@ -563,27 +567,23 @@ final class QueueService
                 $now
             );
 
-            $this->pdo->exec('COMMIT');
-
             $ticket['status'] = 'serving';
             $ticket['counter_label'] = $counterLabel;
             $ticket['counter_audio'] = $finalAudio;
             $ticket['counter_number'] = $finalNumber;
             $ticket['call_count'] = ((int) $ticket['call_count']) + 1;
+            if (empty($ticket['first_called_at'])) {
+                $ticket['first_called_at'] = $now;
+            }
             $ticket['called_at'] = $now;
 
             return [
-                'ticket'   => $ticket,
+                'ticket'   => $this->enrichCurrentTicket($ticket),
                 'event_id' => $eventId,
                 'playlist' => $this->audioMapper->buildPlaylist($ticket['prefix'], (int) $ticket['number'], $finalAudio, $finalNumber),
                 'message'  => "Memanggil nomor antrian {$ticket['ticket_code']} menuju {$counterLabel}.",
             ];
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
-            throw $e;
-        }
+        });
     }
 
     public function adminRecallCurrent(
@@ -594,8 +594,7 @@ final class QueueService
         $today = $this->today();
         $now = date('Y-m-d H:i:s');
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
-        try {
+        return Connection::runWriteTransaction($this->pdo, function () use ($adminUser, $counterAudio, $counterNumber, $today, $now): array {
             $stmtCur = $this->pdo->prepare(
                 "SELECT t.*, s.name AS service_name, s.audio_counter AS service_audio_counter
                  FROM tickets t
@@ -608,6 +607,11 @@ final class QueueService
 
             if (!$ticket) {
                 throw new RuntimeException('Belum ada nomor antrian yang sedang dipanggil.');
+            }
+
+            $recallCount = max(0, ((int) $ticket['call_count']) - 1);
+            if ($recallCount >= self::MAX_RECALL_COUNT) {
+                throw new RuntimeException('Batas toleransi panggil ulang (3x) telah tercapai. Silakan tekan Panggil Berikutnya untuk melanjutkan antrian.');
             }
 
             $finalAudio = trim($counterAudio) !== ''
@@ -639,8 +643,6 @@ final class QueueService
                 $now
             );
 
-            $this->pdo->exec('COMMIT');
-
             $ticket['counter_label'] = $counterLabel;
             $ticket['counter_audio'] = $finalAudio;
             $ticket['counter_number'] = $finalNumber;
@@ -648,17 +650,12 @@ final class QueueService
             $ticket['called_at'] = $now;
 
             return [
-                'ticket'   => $ticket,
+                'ticket'   => $this->enrichCurrentTicket($ticket),
                 'event_id' => $eventId,
                 'playlist' => $this->audioMapper->buildPlaylist($ticket['prefix'], (int) $ticket['number'], $finalAudio, $finalNumber),
                 'message'  => "Memanggil ulang nomor antrian {$ticket['ticket_code']} menuju {$counterLabel}.",
             ];
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
-            throw $e;
-        }
+        });
     }
 
     public function adminTransferCurrent(array $adminUser, int $targetServiceId, string $note = ''): array
@@ -670,8 +667,7 @@ final class QueueService
         $today = $this->today();
         $now = date('Y-m-d H:i:s');
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
-        try {
+        return Connection::runWriteTransaction($this->pdo, function () use ($adminUser, $targetServiceId, $note, $today, $now): array {
             $stmtCur = $this->pdo->prepare(
                 "SELECT * FROM tickets
                  WHERE queue_date = ? AND served_by_user_id = ? AND status = 'serving'
@@ -682,6 +678,11 @@ final class QueueService
 
             if (!$ticket) {
                 throw new RuntimeException('Tidak ada nomor antrian aktif yang dapat dialihkan.');
+            }
+
+            $recallCount = max(0, ((int) $ticket['call_count']) - 1);
+            if ($recallCount >= self::MAX_RECALL_COUNT) {
+                throw new RuntimeException('Antrian ini telah mencapai batas maksimal panggil ulang (3x) sehingga tidak dapat dialihkan. Silakan tekan Panggil Berikutnya.');
             }
 
             $fromServiceId = (int) $ticket['service_id'];
@@ -721,27 +722,21 @@ final class QueueService
                      counter_label = NULL,
                      counter_audio = NULL,
                      counter_number = NULL,
+                     call_count = 0,
                      updated_at = ?
                  WHERE id = ?"
             );
             $stmtUpd->execute([$targetServiceId, $fromServiceId, $now, (int) $ticket['id']]);
-
-            $this->pdo->exec('COMMIT');
 
             return [
                 'ticket_code'    => $ticket['ticket_code'],
                 'target_service' => $targetSvc['name'],
                 'message'        => "Nomor antrian {$ticket['ticket_code']} berhasil dialihkan ke {$targetSvc['name']}.",
             ];
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
-            throw $e;
-        }
+        });
     }
 
-    public function getDisplayState(int $afterEventId = 0): array
+    public function getDisplayState(?int $afterEventId = null, string $clientQueueDate = ''): array
     {
         $today = $this->today();
         $settings = $this->getSettings();
@@ -758,29 +753,48 @@ final class QueueService
         $stmtActive->execute([$today]);
         $activeServing = $stmtActive->fetchAll();
 
+        $stmtLatest = $this->pdo->prepare('SELECT COALESCE(MAX(id), 0) FROM call_events WHERE queue_date = ?');
+        $stmtLatest->execute([$today]);
+        $latestEventId = (int) $stmtLatest->fetchColumn();
+
         $stmtHist = $this->pdo->prepare(
-            'SELECT ce.id, ce.ticket_code, ce.service_name, ce.counter_label, ce.event_type, ce.created_at,
-                    s.color AS service_color
+            'SELECT ce.id, ce.ticket_id, ce.ticket_code, ce.service_id, ce.service_name,
+                    ce.counter_label, ce.event_type, ce.created_at,
+                    s.color AS service_color,
+                    agg.attempt_count,
+                    t.status AS ticket_status
              FROM call_events ce
+             JOIN (
+                 SELECT ticket_id, service_id, MAX(id) AS max_id, COUNT(*) AS attempt_count
+                 FROM call_events
+                 WHERE queue_date = :d1
+                 GROUP BY ticket_id, service_id
+             ) agg ON agg.max_id = ce.id
              LEFT JOIN services s ON s.id = ce.service_id
-             WHERE ce.queue_date = ?
+             LEFT JOIN tickets t ON t.id = ce.ticket_id
+             WHERE ce.queue_date = :d2
              ORDER BY ce.id DESC
              LIMIT 10'
         );
-        $stmtHist->execute([$today]);
+        $stmtHist->execute([':d1' => $today, ':d2' => $today]);
         $recentCalls = $stmtHist->fetchAll();
 
-        $latestEventId = !empty($recentCalls) ? (int) $recentCalls[0]['id'] : 0;
-
         $newEvents = [];
-        if ($afterEventId > 0) {
+        if ($afterEventId !== null) {
+            $effectiveAfterId = $afterEventId;
+            if ($clientQueueDate !== '' && $clientQueueDate !== $today) {
+                $effectiveAfterId = 0;
+            } elseif ($afterEventId > $latestEventId) {
+                $effectiveAfterId = 0;
+            }
+
             $stmtNew = $this->pdo->prepare(
                 'SELECT * FROM call_events
                  WHERE queue_date = ? AND id > ?
                  ORDER BY id ASC
-                 LIMIT 10'
+                 LIMIT 20'
             );
-            $stmtNew->execute([$today, $afterEventId]);
+            $stmtNew->execute([$today, $effectiveAfterId]);
             foreach ($stmtNew->fetchAll() as $ev) {
                 $ev['playlist'] = $this->audioMapper->buildPlaylist(
                     $ev['prefix'],
@@ -800,6 +814,7 @@ final class QueueService
 
         return [
             'server_time'     => date('Y-m-d H:i:s'),
+            'queue_date'      => $today,
             'latest_event_id' => $latestEventId,
             'current_call'    => $activeServing[0] ?? null,
             'active_serving'  => $activeServing,
@@ -817,6 +832,19 @@ final class QueueService
                 'ad_duck_volume' => (float) ($settings['ad_duck_volume'] ?? 0.08),
             ],
         ];
+    }
+
+    private function enrichCurrentTicket(?array $ticket): ?array
+    {
+        if ($ticket === null) {
+            return null;
+        }
+        $callCount = max(0, (int) ($ticket['call_count'] ?? 0));
+        $recallCount = max(0, $callCount - 1);
+        $ticket['recall_count'] = $recallCount;
+        $ticket['max_recall'] = self::MAX_RECALL_COUNT;
+        $ticket['recall_limit_reached'] = $recallCount >= self::MAX_RECALL_COUNT;
+        return $ticket;
     }
 
     private function formatCounterLabel(string $serviceName, string $audioCounter, ?int $counterNumber): string

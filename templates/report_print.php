@@ -11,7 +11,6 @@ $statusText = static function (string $s): string {
         'completed' => 'Selesai',
         'serving'   => 'Sedang Dilayani',
         'waiting'   => 'Menunggu',
-        'skipped'   => 'Dilewati',
         default     => $s,
     };
 };

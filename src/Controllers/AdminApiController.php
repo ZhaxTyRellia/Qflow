@@ -7,6 +7,7 @@ use PDO;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Message\UploadedFileInterface;
+use Qflow\Database\Connection;
 use Qflow\Database\SchemaSeeder;
 use Qflow\Services\QueueService;
 use Qflow\Services\ReportService;
@@ -52,9 +53,11 @@ final class AdminApiController
         $totals->execute([$today]);
         $stats = $totals->fetch() ?: ['total_tickets' => 0, 'waiting' => 0, 'serving' => 0, 'completed' => 0];
 
-        $transfersToday = (int) $this->pdo->query(
-            "SELECT COUNT(*) FROM ticket_transfers WHERE date(created_at) = '{$today}'"
-        )->fetchColumn();
+        $stmtTransfers = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM ticket_transfers WHERE date(created_at) = ?'
+        );
+        $stmtTransfers->execute([$today]);
+        $transfersToday = (int) $stmtTransfers->fetchColumn();
 
         $perService = $this->pdo->prepare(
             "SELECT s.id, s.code, s.name, s.audio_counter, s.color, s.is_active,
@@ -481,22 +484,20 @@ final class AdminApiController
     {
         $deletedTickets = 0;
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
         try {
-            $deletedTickets = (int) $this->pdo->query('SELECT COUNT(*) FROM tickets')->fetchColumn();
-            $this->pdo->exec('DELETE FROM call_events');
-            $this->pdo->exec('DELETE FROM ticket_transfers');
-            $this->pdo->exec('DELETE FROM tickets');
+            $deletedTickets = (int) Connection::runWriteTransaction($this->pdo, function (PDO $pdo): int {
+                $count = (int) $pdo->query('SELECT COUNT(*) FROM tickets')->fetchColumn();
+                $pdo->exec('DELETE FROM call_events');
+                $pdo->exec('DELETE FROM ticket_transfers');
+                $pdo->exec('DELETE FROM tickets');
 
-            $hasSeq = (int) $this->pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'")->fetchColumn();
-            if ($hasSeq > 0) {
-                $this->pdo->exec("DELETE FROM sqlite_sequence WHERE name IN ('tickets', 'ticket_transfers', 'call_events')");
-            }
-            $this->pdo->exec('COMMIT');
+                $hasSeq = (int) $pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'")->fetchColumn();
+                if ($hasSeq > 0) {
+                    $pdo->exec("DELETE FROM sqlite_sequence WHERE name IN ('tickets', 'ticket_transfers', 'call_events')");
+                }
+                return $count;
+            });
         } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK');
-            }
             return $this->json($response, ['ok' => false, 'message' => 'Gagal membersihkan riwayat antrian.'], 500);
         }
 
@@ -532,9 +533,11 @@ final class AdminApiController
     public function resetTodayQueue(Request $request, Response $response): Response
     {
         $today = $this->queueService->today();
-        $this->pdo->prepare('DELETE FROM call_events WHERE queue_date = ?')->execute([$today]);
-        $this->pdo->prepare('DELETE FROM ticket_transfers WHERE date(created_at) = ?')->execute([$today]);
-        $this->pdo->prepare('DELETE FROM tickets WHERE queue_date = ?')->execute([$today]);
+        Connection::runWriteTransaction($this->pdo, function (PDO $pdo) use ($today): void {
+            $pdo->prepare('DELETE FROM call_events WHERE queue_date = ?')->execute([$today]);
+            $pdo->prepare('DELETE FROM ticket_transfers WHERE date(created_at) = ?')->execute([$today]);
+            $pdo->prepare('DELETE FROM tickets WHERE queue_date = ?')->execute([$today]);
+        });
 
         return $this->json($response, ['ok' => true, 'message' => 'Nomor antrian hari ini berhasil diatur ulang ke nol.']);
     }

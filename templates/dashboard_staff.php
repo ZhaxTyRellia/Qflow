@@ -111,6 +111,9 @@
         <div style="font-size:11.5px;color:var(--qf-muted);margin-top:8px;">
           Nomor tiket tetap sama dan langsung masuk urutan prioritas di layanan tujuan.
         </div>
+        <div id="recallLimitNotice" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.38);color:#fca5a5;font-size:12px;font-weight:600;line-height:1.45;">
+          Batas toleransi panggil ulang (3x) telah tercapai. Panggil Ulang &amp; Alih Layanan dikunci — silakan tekan <strong>Panggil Berikutnya</strong> untuk melewati antrian ini.
+        </div>
       </div>
 
       <div class="mini-stats">
@@ -145,7 +148,7 @@
     let busy = false;
     let currentTicket = null;
     let lastWaitingCount = 0;
-    let targetsLoaded = false;
+    let targetsSig = '';
 
     document.getElementById('staffClockBtn').addEventListener('click', () => {
       if (currentTicket || lastWaitingCount > 0) {
@@ -164,9 +167,10 @@
         const d = res.data;
         currentTicket = d.current_ticket;
         const list = d.waiting_list || [];
-        lastWaitingCount = list.length;
+        const totalWaiting = Number(d.waiting_count ?? list.length);
+        lastWaitingCount = totalWaiting;
 
-        if (Qflow.isClockModalOpen() && (currentTicket || list.length > 0)) {
+        if (Qflow.isClockModalOpen() && (currentTicket || totalWaiting > 0)) {
           Qflow.closeClockModal();
           Qflow.toast('info', 'Pengunjung Baru Tiba', 'Tampilan jam ditutup otomatis karena terdapat antrian pada layanan Anda.');
         }
@@ -177,44 +181,74 @@
         const btnRecall = document.getElementById('btnRecall');
         const selTransfer = document.getElementById('transferTarget');
         const btnTransfer = document.getElementById('btnTransfer');
+        const recallNotice = document.getElementById('recallLimitNotice');
+
+        if (Array.isArray(d.transfer_targets)) {
+          const newSig = d.transfer_targets.map((t) => `${t.id}:${t.code}:${t.name}`).join('|');
+          if (newSig !== targetsSig) {
+            targetsSig = newSig;
+            const prev = selTransfer.value;
+            selTransfer.innerHTML = '<option value="">-- Pilih layanan tujuan --</option>' +
+              d.transfer_targets.map((t) => `<option value="${t.id}">[${Qflow.esc(t.code)}] ${Qflow.esc(t.name)}</option>`).join('');
+            selTransfer.value = prev;
+          }
+        }
+
+        const maxRecall = Number(d.max_recall ?? 3);
+        const recallCount = currentTicket
+          ? Number(currentTicket.recall_count ?? Math.max(0, Number(currentTicket.call_count || 1) - 1))
+          : 0;
+        const recallBlocked = Boolean(currentTicket && (currentTicket.recall_limit_reached || recallCount >= maxRecall));
 
         if (currentTicket) {
           curCode.textContent = currentTicket.ticket_code;
-          callBadge.textContent = 'Panggilan: ' + (currentTicket.call_count || 1) + 'x';
+          if (recallBlocked) {
+            callBadge.className = 'qf-badge qf-badge-red mono';
+            callBadge.textContent = `Batas Recall ${recallCount}/${maxRecall}`;
+          } else if (recallCount > 0) {
+            callBadge.className = 'qf-badge qf-badge-amber mono';
+            callBadge.textContent = `Recall: ${recallCount}/${maxRecall}`;
+          } else {
+            callBadge.className = 'qf-badge qf-badge-cyan mono';
+            callBadge.textContent = 'Panggilan: 1x';
+          }
+
           let metaTxt = (currentTicket.counter_label || currentTicket.service_name) + ' · Dipanggil ' + (currentTicket.called_at || '').slice(11, 19);
           if (Number(currentTicket.is_transferred) && currentTicket.transferred_from_name) {
             metaTxt += ' · Alih layanan dari ' + currentTicket.transferred_from_name;
           }
           curMeta.textContent = metaTxt;
-          btnRecall.disabled = false;
-          selTransfer.disabled = false;
-          btnTransfer.disabled = !selTransfer.value;
+
+          btnRecall.disabled = recallBlocked;
+          selTransfer.disabled = recallBlocked;
+          if (recallBlocked) {
+            selTransfer.value = '';
+            btnTransfer.disabled = true;
+            recallNotice.style.display = 'block';
+          } else {
+            btnTransfer.disabled = !selTransfer.value;
+            recallNotice.style.display = 'none';
+          }
         } else {
           curCode.textContent = '---';
+          callBadge.className = 'qf-badge qf-badge-cyan mono';
           callBadge.textContent = 'Panggilan: 0x';
           curMeta.textContent = 'Tekan tombol Panggil Berikutnya untuk memanggil nomor antrian selanjutnya';
           btnRecall.disabled = true;
           selTransfer.disabled = true;
           btnTransfer.disabled = true;
-        }
-
-        if (!targetsLoaded && Array.isArray(d.transfer_targets)) {
-          targetsLoaded = true;
-          const prev = selTransfer.value;
-          selTransfer.innerHTML = '<option value="">-- Pilih layanan tujuan --</option>' +
-            d.transfer_targets.map((t) => `<option value="${t.id}">[${Qflow.esc(t.code)}] ${Qflow.esc(t.name)}</option>`).join('');
-          selTransfer.value = prev;
+          recallNotice.style.display = 'none';
         }
 
         document.getElementById('statServed').textContent = d.served_today ?? 0;
         document.getElementById('statTransferred').textContent = d.transferred_today ?? 0;
 
-        document.getElementById('waitBadge').textContent = list.length + ' Menunggu';
+        document.getElementById('waitBadge').textContent = totalWaiting + ' Menunggu';
         const waitEl = document.getElementById('waitList');
-        if (list.length === 0) {
+        if (totalWaiting === 0 || list.length === 0) {
           waitEl.innerHTML = '<div style="text-align:center;padding:34px 16px;color:var(--qf-muted);font-size:13px;">Tidak ada antrian menunggu saat ini.</div>';
         } else {
-          waitEl.innerHTML = list.map((w, idx) => `
+          let html = list.map((w, idx) => `
             <div class="wait-item ${Number(w.is_transferred) ? 'is-transfer' : ''}">
               <div style="display:flex;align-items:center;gap:12px;">
                 <span class="mono" style="font-size:12px;color:var(--qf-muted);width:22px;">#${idx + 1}</span>
@@ -229,12 +263,17 @@
               </div>
             </div>
           `).join('');
+          if (totalWaiting > list.length) {
+            html += `<div style="text-align:center;padding:10px 12px;font-size:12px;color:var(--qf-muted);border-top:1px dashed var(--qf-border);">Menampilkan ${list.length} antrian terdepan dari total ${totalWaiting} menunggu (+${totalWaiting - list.length} lainnya)</div>`;
+          }
+          waitEl.innerHTML = html;
         }
       } catch (_) {}
     }
 
     document.getElementById('transferTarget').addEventListener('change', (e) => {
-      document.getElementById('btnTransfer').disabled = !currentTicket || !e.target.value;
+      const recallBlocked = Boolean(currentTicket && currentTicket.recall_limit_reached);
+      document.getElementById('btnTransfer').disabled = !currentTicket || recallBlocked || !e.target.value;
     });
 
     document.getElementById('btnCall').addEventListener('click', async () => {
@@ -252,14 +291,19 @@
     });
 
     document.getElementById('btnRecall').addEventListener('click', async () => {
-      if (busy || !currentTicket) return;
+      if (busy || !currentTicket || currentTicket.recall_limit_reached) return;
       busy = true;
       try {
         const res = await Qflow.api('/api/staff/recall', { method: 'POST' });
-        Qflow.toast('info', 'Panggil Ulang ' + currentTicket.ticket_code, res.message);
+        if (res.ticket && res.ticket.recall_limit_reached) {
+          Qflow.toast('warning', 'Batas Recall Tercapai (3/3)', 'Recall & Alih Layanan dikunci. Gunakan Panggil Berikutnya jika pengunjung belum hadir.');
+        } else {
+          Qflow.toast('info', 'Panggil Ulang ' + currentTicket.ticket_code, res.message);
+        }
         await refreshState();
       } catch (err) {
         Qflow.toast('error', 'Gagal Memanggil Ulang', err.message);
+        await refreshState();
       } finally {
         busy = false;
       }
@@ -267,7 +311,7 @@
 
     document.getElementById('btnTransfer').addEventListener('click', async () => {
       const targetId = Number(document.getElementById('transferTarget').value || 0);
-      if (busy || !currentTicket || !targetId) return;
+      if (busy || !currentTicket || currentTicket.recall_limit_reached || !targetId) return;
       busy = true;
       try {
         const res = await Qflow.api('/api/staff/transfer', {
@@ -279,6 +323,7 @@
         await refreshState();
       } catch (err) {
         Qflow.toast('error', 'Gagal Mengalihkan', err.message);
+        await refreshState();
       } finally {
         busy = false;
       }
