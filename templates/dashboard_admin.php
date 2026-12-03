@@ -45,40 +45,44 @@
         </div>
       </div>
 
-      <button class="nav-item active" data-tab="overview">
-        <i data-lucide="layout-dashboard" style="width:17px;height:17px;"></i>
-        <span>Ringkasan</span>
-      </button>
-      <button class="nav-item" data-tab="caller">
-        <i data-lucide="megaphone" style="width:17px;height:17px;"></i>
-        <span>Panggil Antrian</span>
-      </button>
-      <button class="nav-item" data-tab="reports">
-        <i data-lucide="file-bar-chart" style="width:17px;height:17px;"></i>
-        <span>Laporan &amp; Ekspor</span>
-      </button>
-      <button class="nav-item" data-tab="services">
-        <i data-lucide="layers" style="width:17px;height:17px;"></i>
-        <span>Layanan &amp; Tujuan</span>
-      </button>
-      <button class="nav-item" data-tab="users">
-        <i data-lucide="users" style="width:17px;height:17px;"></i>
-        <span>Petugas &amp; Nomor Loket</span>
-      </button>
-      <button class="nav-item" data-tab="ads">
-        <i data-lucide="film" style="width:17px;height:17px;"></i>
-        <span>Video Iklan Layar</span>
-      </button>
-      <button class="nav-item" data-tab="settings">
-        <i data-lucide="building-2" style="width:17px;height:17px;"></i>
-        <span>Profil Instansi &amp; Suara</span>
-      </button>
-      <button class="nav-item" data-tab="system">
-        <i data-lucide="shield-check" style="width:17px;height:17px;"></i>
-        <span>Lisensi &amp; Pengaturan Ulang</span>
-      </button>
+      <div class="side-section-label">Menu Utama</div>
+      <nav class="side-nav" aria-label="Menu Utama">
+        <button class="nav-item active" data-tab="overview">
+          <i data-lucide="layout-dashboard" style="width:17px;height:17px;"></i>
+          <span>Ringkasan</span>
+        </button>
+        <button class="nav-item" data-tab="caller">
+          <i data-lucide="megaphone" style="width:17px;height:17px;"></i>
+          <span>Panggil Antrian</span>
+        </button>
+        <button class="nav-item" data-tab="reports">
+          <i data-lucide="file-bar-chart" style="width:17px;height:17px;"></i>
+          <span>Laporan &amp; Ekspor</span>
+        </button>
+        <button class="nav-item" data-tab="services">
+          <i data-lucide="layers" style="width:17px;height:17px;"></i>
+          <span>Layanan &amp; Tujuan</span>
+        </button>
+        <button class="nav-item" data-tab="users">
+          <i data-lucide="users" style="width:17px;height:17px;"></i>
+          <span>Petugas &amp; Nomor Loket</span>
+        </button>
+        <button class="nav-item" data-tab="ads">
+          <i data-lucide="film" style="width:17px;height:17px;"></i>
+          <span>Video Iklan Layar</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <i data-lucide="building-2" style="width:17px;height:17px;"></i>
+          <span>Profil Instansi &amp; Suara</span>
+        </button>
+        <button class="nav-item" data-tab="system">
+          <i data-lucide="shield-check" style="width:17px;height:17px;"></i>
+          <span>Lisensi &amp; Pengaturan Ulang</span>
+        </button>
+      </nav>
 
       <div class="side-footer">
+        <div class="side-section-label">Akses Cepat</div>
         <a href="<?= $e($url('/kiosk')) ?>" target="_blank" class="nav-item">
           <i data-lucide="ticket" style="width:16px;height:16px;"></i>
           <span>Buka Anjungan Tiket</span>
@@ -87,7 +91,7 @@
           <i data-lucide="monitor-play" style="width:16px;height:16px;"></i>
           <span>Buka Layar Antrian</span>
         </a>
-        <a href="<?= $e($url('/logout')) ?>" class="nav-item" style="color:#fca5a5;">
+        <a href="<?= $e($url('/logout')) ?>" class="nav-item nav-item-logout">
           <i data-lucide="log-out" style="width:16px;height:16px;"></i>
           <span>Keluar (<?= $e($user['username']) ?>)</span>
         </a>
@@ -279,7 +283,7 @@
             <button type="button" class="period-pill" data-period="custom">Rentang Khusus</button>
           </div>
 
-          <div class="form-grid" style="align-items:end;">
+          <div class="report-filter-row">
             <div id="rpDateBox">
               <label class="qf-label" for="rpDate" id="rpDateLabel">Pilih Tanggal</label>
               <input type="date" id="rpDate" class="qf-input mono">
@@ -302,12 +306,12 @@
                 <option value="0">Semua Layanan</option>
               </select>
             </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="button" class="qf-btn qf-btn-ghost" onclick="loadReportPreview()" style="flex:1;">
+            <div class="report-filter-actions">
+              <button type="button" class="qf-btn qf-btn-ghost" onclick="loadReportPreview()">
                 <i data-lucide="search" style="width:16px;height:16px;"></i>
                 <span>Pratinjau</span>
               </button>
-              <button type="button" class="qf-btn qf-btn-primary" onclick="openPrintReport()" style="flex:1.2;">
+              <button type="button" class="qf-btn qf-btn-primary" onclick="openPrintReport()">
                 <i data-lucide="printer" style="width:16px;height:16px;"></i>
                 <span>Cetak / Simpan PDF</span>
               </button>
@@ -520,8 +524,8 @@
         <div class="grid-2">
           <div class="qf-card panel">
             <div class="panel-head"><h3>Informasi Lisensi Perangkat</h3></div>
-            <div style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;">
-              <div>
+            <div class="sys-info-grid">
+              <div class="sys-info-full">
                 <div class="qf-label">ID Perangkat</div>
                 <div class="mono sys-device-box"><?= $e($license['device_id'] ?? '-') ?></div>
               </div>
@@ -533,7 +537,7 @@
                 <div class="qf-label">Waktu Aktivasi</div>
                 <div class="mono sys-info-val" style="font-weight:600;"><?= $e($license['activated_at'] ?? '-') ?></div>
               </div>
-              <div>
+              <div class="sys-info-full">
                 <div class="qf-label">Penyimpanan Data</div>
                 <div class="sys-info-val">Penyimpanan Lokal Perangkat (Aktif)</div>
               </div>
@@ -597,15 +601,15 @@
         </div>
 
         <div class="qf-card panel danger-zone">
-          <div class="panel-head"><h3 style="color:#fca5a5;">Pengaturan Ulang Pabrik</h3></div>
-          <p style="font-size:13px;color:#cbd5e1;line-height:1.55;margin-bottom:14px;">
+          <div class="panel-head"><h3 class="danger-title">Pengaturan Ulang Pabrik</h3></div>
+          <p class="danger-desc">
             Menghapus seluruh data antrian, riwayat pengalihan, layanan tambahan, akun petugas tambahan, video iklan, dan pengaturan instansi, lalu mengembalikannya ke pengaturan awal.
           </p>
           <div style="margin-bottom:12px;">
             <label class="qf-label">Ketik RESET untuk konfirmasi</label>
             <input type="text" id="factoryConfirm" class="qf-input mono" placeholder="Ketik RESET">
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#fca5a5;margin-bottom:14px;cursor:pointer;">
+          <label class="danger-check">
             <input type="checkbox" id="wipeLicenseCheck">
             <span>Ikut hapus aktivasi lisensi perangkat (harus memasukkan Kode Aktivasi ulang)</span>
           </label>
@@ -754,6 +758,7 @@
       const target = document.getElementById('tab-' + tab);
       if (target) target.classList.add('active');
       document.getElementById('pageTitle').textContent = tabTitles[tab] || 'Panel Administrator';
+      window.scrollTo(0, 0);
 
       try { localStorage.setItem('qflow_admin_tab', tab); } catch (_) {}
       if (window.history && history.replaceState) history.replaceState(null, '', '#' + tab);
