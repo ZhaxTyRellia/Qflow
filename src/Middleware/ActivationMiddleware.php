@@ -43,8 +43,8 @@ final class ActivationMiddleware implements MiddlewareInterface
             }
 
             return $this->view->render($response, 'blocked', [
-                'company' => 'Gautavaris DigiSoft HUB',
-                'website' => 'https://gautavaris.web.id',
+                'company' => 'Mesin Antrian Surabaya',
+                'website' => 'https://www.mesinantrian.co.id',
             ], 403);
         }
 

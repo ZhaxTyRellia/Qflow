@@ -38,7 +38,7 @@
       </div>
 
       <div class="blk-foot">
-        <span><?= $e($company ?? 'Gautavaris DigiSoft HUB') ?></span>
+        <span><?= $e($company ?? 'Mesin Antrian Surabaya') ?></span>
         <?php if (!empty($website)): ?>
           <a href="<?= $e($website) ?>" target="_blank" rel="noopener noreferrer"><?= $e(preg_replace('#^https?://#', '', $website)) ?></a>
         <?php endif; ?>

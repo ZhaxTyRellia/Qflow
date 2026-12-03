@@ -86,7 +86,7 @@
         </div>
 
         <div class="act-hero-foot">
-          <span>Gautavaris DigiSoft HUB</span>
+          <span>Mesin Antrian Surabaya</span>
           <span>Lisensi Resmi Perangkat</span>
         </div>
       </section>

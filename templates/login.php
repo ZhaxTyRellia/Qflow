@@ -100,7 +100,7 @@
         </div>
 
         <div class="log-hero-foot">
-          <span>Gautavaris DigiSoft HUB</span>
+          <span>Mesin Antrian Surabaya</span>
           <span>Lisensi Aktif</span>
         </div>
       </section>
