@@ -32,16 +32,14 @@
 
   <header class="kiosk-header">
     <div class="org-wrap">
-      <div class="org-logo">
+      <div class="org-logo" id="kioskOrgLogoBox"<?= empty($settings['org_logo']) ? ' style="display:none;"' : '' ?>>
         <?php if (!empty($settings['org_logo'])): ?>
           <img src="<?= $e($url('/' . $settings['org_logo'])) ?>" alt="Logo Instansi">
-        <?php else: ?>
-          <img src="<?= $e($url('/assets/brand/qflow.png')) ?>" alt="Qflow">
         <?php endif; ?>
       </div>
       <div>
-        <div style="font-size:20px;font-weight:800;letter-spacing:-0.01em;"><?= $e($settings['org_name'] ?? 'Instansi') ?></div>
-        <div style="font-size:12.5px;color:var(--qf-muted);"><?= $e($settings['org_address'] ?? '') ?></div>
+        <div id="kioskOrgName" style="font-size:20px;font-weight:800;letter-spacing:-0.01em;"><?= $e($settings['org_name'] ?? 'Instansi') ?></div>
+        <div id="kioskOrgAddress" style="font-size:12.5px;color:var(--qf-muted);"><?= $e($settings['org_address'] ?? '') ?></div>
       </div>
     </div>
     <div class="clock-box">
@@ -63,10 +61,6 @@
     <span class="qf-badge qf-badge-indigo">INFO</span>
     <div class="marquee-wrap">
       <div class="marquee-text" id="kioskRunningText"><?= $e($settings['running_text'] ?? '') ?></div>
-    </div>
-    <div class="powered">
-      <img src="<?= $e($url('/assets/brand/favicon.png')) ?>" alt="Qflow">
-      <span>Qflow</span>
     </div>
   </footer>
 
@@ -106,12 +100,32 @@
 
     let autoCloseTimer = null;
     let isTaking = false;
+    let lastKioskOrgLogo = <?= json_encode((string) ($settings['org_logo'] ?? '')) ?>;
 
     async function loadServices() {
       try {
         const res = await Qflow.api('/api/kiosk/services');
         if (res.settings) {
           Qflow.setMarquee('kioskRunningText', res.settings.running_text || '');
+          const nameEl = document.getElementById('kioskOrgName');
+          if (nameEl) nameEl.textContent = res.settings.org_name || 'Instansi';
+          const addrEl = document.getElementById('kioskOrgAddress');
+          if (addrEl) addrEl.textContent = res.settings.org_address || '';
+
+          const newLogo = res.settings.org_logo || '';
+          if (newLogo !== lastKioskOrgLogo) {
+            lastKioskOrgLogo = newLogo;
+            const logoBox = document.getElementById('kioskOrgLogoBox');
+            if (logoBox) {
+              if (newLogo) {
+                logoBox.innerHTML = `<img src="${Qflow.esc(Qflow.url('/' + newLogo))}" alt="Logo Instansi">`;
+                logoBox.style.display = '';
+              } else {
+                logoBox.innerHTML = '';
+                logoBox.style.display = 'none';
+              }
+            }
+          }
         }
         const grid = document.getElementById('serviceGrid');
         if (!res.services || res.services.length === 0) {

@@ -32,7 +32,9 @@
 
   <div id="audioUnlockBar">
     <div class="qf-card unlock-box">
-      <img src="<?= $e($url('/assets/brand/qflow.png')) ?>" alt="Qflow" style="width:68px;height:68px;object-fit:contain;margin-bottom:14px;">
+      <?php if (!empty($settings['org_logo'])): ?>
+        <img src="<?= $e($url('/' . $settings['org_logo'])) ?>" alt="Logo Instansi" style="width:68px;height:68px;object-fit:contain;margin-bottom:14px;">
+      <?php endif; ?>
       <h2 style="font-size:21px;font-weight:800;">Aktifkan Suara Layar Antrian</h2>
       <p style="font-size:13.5px;color:var(--qf-muted);margin:10px 0 22px;line-height:1.55;">
         Klik tombol di bawah untuk memulai tampilan layar sekaligus mengaktifkan <strong>suara panggilan antrian</strong> dan <strong>suara video informasi</strong>.
@@ -56,11 +58,9 @@
   <div class="disp-shell">
     <header class="disp-header">
       <div class="disp-org">
-        <div class="disp-org-logo" id="orgLogoBox">
+        <div class="disp-org-logo" id="orgLogoBox"<?= empty($settings['org_logo']) ? ' style="display:none;"' : '' ?>>
           <?php if (!empty($settings['org_logo'])): ?>
             <img src="<?= $e($url('/' . $settings['org_logo'])) ?>" alt="Logo Instansi">
-          <?php else: ?>
-            <img src="<?= $e($url('/assets/brand/qflow.png')) ?>" alt="Qflow">
           <?php endif; ?>
         </div>
         <div>
@@ -109,8 +109,8 @@
           <video id="adVideoPlayer" playsinline style="display:none;"></video>
           <div class="video-badge" id="videoBadge" style="display:none;">Media Informasi</div>
           <div class="video-placeholder" id="videoPlaceholder">
-            <img src="<?= $e($url('/assets/brand/qflow.png')) ?>" alt="Qflow">
-            <h3 style="font-size:18px;font-weight:800;color:#e2e8f0;">Layar Informasi Qflow</h3>
+            <img id="videoPlaceholderLogo" src="<?= !empty($settings['org_logo']) ? $e($url('/' . $settings['org_logo'])) : '' ?>" alt="Logo Instansi"<?= empty($settings['org_logo']) ? ' style="display:none;"' : '' ?>>
+            <h3 style="font-size:18px;font-weight:800;color:#e2e8f0;">Layar Informasi</h3>
             <p style="font-size:13px;margin-top:5px;">Unggah video informasi melalui Panel Administrator untuk diputar secara otomatis pada layar ini.</p>
           </div>
         </div>
@@ -123,10 +123,6 @@
       <span class="qf-badge qf-badge-indigo">INFO</span>
       <div class="marquee-wrap">
         <div class="marquee-text" id="runningText"><?= $e($settings['running_text'] ?? '') ?></div>
-      </div>
-      <div class="qflow-foot">
-        <img src="<?= $e($url('/assets/brand/favicon.png')) ?>" alt="Qflow">
-        <span>Qflow</span>
       </div>
     </footer>
   </div>
@@ -287,8 +283,23 @@
             lastOrgLogo = newLogo;
             const logoBox = document.getElementById('orgLogoBox');
             if (logoBox) {
-              const logoSrc = newLogo ? Qflow.url('/' + newLogo) : Qflow.url('/assets/brand/qflow.png');
-              logoBox.innerHTML = `<img src="${Qflow.esc(logoSrc)}" alt="Logo Instansi">`;
+              if (newLogo) {
+                logoBox.innerHTML = `<img src="${Qflow.esc(Qflow.url('/' + newLogo))}" alt="Logo Instansi">`;
+                logoBox.style.display = '';
+              } else {
+                logoBox.innerHTML = '';
+                logoBox.style.display = 'none';
+              }
+            }
+            const phLogo = document.getElementById('videoPlaceholderLogo');
+            if (phLogo) {
+              if (newLogo) {
+                phLogo.src = Qflow.url('/' + newLogo);
+                phLogo.style.display = '';
+              } else {
+                phLogo.removeAttribute('src');
+                phLogo.style.display = 'none';
+              }
             }
           }
         }

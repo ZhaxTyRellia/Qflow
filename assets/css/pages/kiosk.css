@@ -64,8 +64,6 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   display: flex; align-items: center; justify-content: space-between;
 }
 .kiosk-footer .qf-badge { flex-shrink: 0; }
-.powered { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: #94a3b8; flex-shrink: 0; }
-.powered img { width: 20px; height: 20px; object-fit: contain; }
 
 .ticket-paper {
   background: #ffffff; color: #0f172a; border-radius: 16px; padding: 26px 22px; text-align: center;

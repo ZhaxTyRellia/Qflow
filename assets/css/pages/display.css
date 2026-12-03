@@ -145,8 +145,6 @@ html, body { height: 100%; overflow: hidden; }
   padding: 10px 22px; background: rgba(9,14,26,0.95); border-top: 1px solid var(--qf-border);
 }
 .disp-footer .qf-badge { flex-shrink: 0; }
-.qflow-foot { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: #94a3b8; flex-shrink: 0; }
-.qflow-foot img { width: 20px; height: 20px; object-fit: contain; }
 
 #callSplash {
   position: fixed; inset: 0; z-index: 9400;
