@@ -64,12 +64,6 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   display: flex; align-items: center; justify-content: space-between;
 }
 .kiosk-footer .qf-badge { flex-shrink: 0; }
-.marquee-wrap { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
-.marquee-text {
-  display: inline-block; padding-left: 100%;
-  font-size: 14px; font-weight: 600; color: #e2e8f0;
-  animation: qfMarquee 26s linear infinite;
-}
 .powered { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: #94a3b8; flex-shrink: 0; }
 .powered img { width: 20px; height: 20px; object-fit: contain; }
 

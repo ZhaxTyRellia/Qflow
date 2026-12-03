@@ -136,6 +136,7 @@
   <script src="<?= $e($url('/assets/js/audio-engine.js')) ?>"></script>
   <script>    if (window.lucide) lucide.createIcons();
     Qflow.startClock('dispTime', 'dispDate');
+    Qflow.setMarquee('runningText', <?= json_encode((string) ($settings['running_text'] ?? '')) ?>);
 
     let lastEventId = 0;
     let lastQueueDate = '';
@@ -277,10 +278,7 @@
           QflowAudioEngine.setOptions({ voiceVolume: Number(d.settings.audio_volume ?? 1.0) });
           applyVideoVolume();
 
-          const rtEl = document.getElementById('runningText');
-          if (rtEl && rtEl.textContent !== d.settings.running_text) {
-            rtEl.textContent = d.settings.running_text || '';
-          }
+          Qflow.setMarquee('runningText', d.settings.running_text || '');
           document.getElementById('orgName').textContent = d.settings.org_name || 'Instansi';
           document.getElementById('orgSubtitle').textContent = d.settings.org_subtitle || '';
 

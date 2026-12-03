@@ -514,6 +514,70 @@ window.Qflow = (function () {
     return clockModalOpen;
   }
 
+  const marqueeRegistry = new Map();
+  let marqueeListenersBound = false;
+
+  function remeasureAllMarquees() {
+    marqueeRegistry.forEach((cfg, el) => {
+      if (el && el.isConnected) {
+        setMarquee(el, cfg.text, cfg.speed, true);
+      } else {
+        marqueeRegistry.delete(el);
+      }
+    });
+  }
+
+  function bindMarqueeListeners() {
+    if (marqueeListenersBound) return;
+    marqueeListenersBound = true;
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(remeasureAllMarquees, 220);
+    });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(remeasureAllMarquees).catch(() => {});
+    }
+  }
+
+  function setMarquee(elOrId, rawText, speedPxPerSec = 88, force = false) {
+    const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+    if (!el) return;
+
+    const text = String(rawText ?? '').trim();
+    const speed = Math.max(30, Number(speedPxPerSec) || 88);
+    if (!force && el.dataset.mqReady === '1' && el.dataset.mqText === text) {
+      return;
+    }
+
+    el.dataset.mqText = text;
+    marqueeRegistry.set(el, { text, speed });
+    bindMarqueeListeners();
+
+    if (text === '') {
+      el.classList.remove('is-running');
+      el.innerHTML = '';
+      el.dataset.mqReady = '1';
+      return;
+    }
+
+    const segHtml = '<span class="marquee-seg"><span>' + esc(text) + '</span><span class="marquee-sep" aria-hidden="true"></span></span>';
+    el.classList.remove('is-running');
+    el.innerHTML = segHtml;
+
+    const wrapW = (el.parentElement ? el.parentElement.clientWidth : 1000) || 1000;
+    const segW = el.firstElementChild ? el.firstElementChild.getBoundingClientRect().width : 0;
+    const copiesPerHalf = segW > 0 ? Math.max(1, Math.ceil(wrapW / segW)) : 1;
+
+    el.innerHTML = segHtml.repeat(copiesPerHalf * 2);
+    const halfW = el.scrollWidth / 2;
+    const dur = Math.max(6, halfW / speed);
+    el.style.setProperty('--mq-duration', dur.toFixed(2) + 's');
+    void el.offsetWidth;
+    el.classList.add('is-running');
+    el.dataset.mqReady = '1';
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initPreloader);
   } else {
@@ -522,6 +586,6 @@ window.Qflow = (function () {
 
   return {
     url, api, toast, confirm, alert, esc, formatBytes, startClock, copyText,
-    applyTheme, initTheme, openClockModal, closeClockModal, isClockModalOpen
+    applyTheme, initTheme, openClockModal, closeClockModal, isClockModalOpen, setMarquee
   };
 })();

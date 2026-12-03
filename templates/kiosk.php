@@ -102,6 +102,7 @@
   <script src="<?= $e($url('/assets/js/qflow-common.js')) ?>"></script>
   <script>    if (window.lucide) lucide.createIcons();
     Qflow.startClock('kioskTime', 'kioskDate');
+    Qflow.setMarquee('kioskRunningText', <?= json_encode((string) ($settings['running_text'] ?? '')) ?>);
 
     let autoCloseTimer = null;
     let isTaking = false;
@@ -110,11 +111,7 @@
       try {
         const res = await Qflow.api('/api/kiosk/services');
         if (res.settings) {
-          const rtEl = document.getElementById('kioskRunningText');
-          const nextText = res.settings.running_text || '';
-          if (rtEl && rtEl.textContent !== nextText) {
-            rtEl.textContent = nextText;
-          }
+          Qflow.setMarquee('kioskRunningText', res.settings.running_text || '');
         }
         const grid = document.getElementById('serviceGrid');
         if (!res.services || res.services.length === 0) {

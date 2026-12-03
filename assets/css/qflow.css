@@ -296,8 +296,26 @@ html, body {
 }
 
 @keyframes qfMarquee {
-  0% { transform: translateX(100%); }
-  100% { transform: translateX(-100%); }
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+.marquee-wrap {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap;
+}
+.marquee-text {
+  display: inline-flex; align-items: center; width: max-content;
+  font-size: 14px; font-weight: 600; color: #e2e8f0;
+  will-change: transform;
+}
+.marquee-text.is-running {
+  animation: qfMarquee var(--mq-duration, 18s) linear infinite;
+}
+.marquee-seg {
+  display: inline-flex; align-items: center; gap: 36px; padding-right: 36px; flex-shrink: 0;
+}
+.marquee-sep {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  background: rgba(56, 189, 248, 0.78); flex-shrink: 0;
 }
 
 html[data-theme="light"] {
