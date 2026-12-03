@@ -32,9 +32,7 @@
 
   <div id="audioUnlockBar">
     <div class="qf-card unlock-box">
-      <?php if (!empty($settings['org_logo'])): ?>
-        <img src="<?= $e($url('/' . $settings['org_logo'])) ?>" alt="Logo Instansi" style="width:68px;height:68px;object-fit:contain;margin-bottom:14px;">
-      <?php endif; ?>
+      <img src="<?= $e(!empty($settings['org_logo']) ? $url('/' . $settings['org_logo']) : $url('/assets/brand/qflow.png')) ?>" alt="Logo Instansi" style="width:68px;height:68px;object-fit:contain;margin-bottom:14px;">
       <h2 style="font-size:21px;font-weight:800;">Aktifkan Suara Layar Antrian</h2>
       <p style="font-size:13.5px;color:var(--qf-muted);margin:10px 0 22px;line-height:1.55;">
         Klik tombol di bawah untuk memulai tampilan layar sekaligus mengaktifkan <strong>suara panggilan antrian</strong> dan <strong>suara video informasi</strong>.
@@ -58,9 +56,11 @@
   <div class="disp-shell">
     <header class="disp-header">
       <div class="disp-org">
-        <div class="disp-org-logo" id="orgLogoBox"<?= empty($settings['org_logo']) ? ' style="display:none;"' : '' ?>>
+        <div class="disp-org-logo" id="orgLogoBox">
           <?php if (!empty($settings['org_logo'])): ?>
             <img src="<?= $e($url('/' . $settings['org_logo'])) ?>" alt="Logo Instansi">
+          <?php else: ?>
+            <img src="<?= $e($url('/assets/brand/qflow.png')) ?>" alt="Logo Instansi">
           <?php endif; ?>
         </div>
         <div>
@@ -82,41 +82,46 @@
     </header>
 
     <main class="disp-main">
-      <div class="col-left">
-        <div class="now-card" id="nowCard">
-          <div class="now-label">Nomor Antrian Dipanggil</div>
-          <div class="mono now-code" id="nowCode">---</div>
-          <div class="now-counter" id="nowCounter">Menunggu Panggilan</div>
-          <div class="now-service" id="nowService">Silakan menunggu nomor antrian Anda</div>
+      <div class="disp-top">
+        <div class="col-left">
+          <div class="now-card" id="nowCard">
+            <div class="now-label">Nomor Antrian Dipanggil</div>
+            <div class="mono now-code" id="nowCode">---</div>
+            <div class="now-counter" id="nowCounter">Menunggu Panggilan</div>
+            <div class="now-service" id="nowService">Silakan menunggu nomor antrian Anda</div>
+          </div>
+
+          <div class="qf-card panel-box">
+            <div class="panel-title">
+              <span>Sedang Dilayani</span>
+              <span class="qf-badge qf-badge-green" id="activeCountBadge">0 Aktif</span>
+            </div>
+            <div class="active-grid" id="activeGrid"></div>
+          </div>
         </div>
 
-        <div class="qf-card panel-box">
-          <div class="panel-title">
-            <span>Sedang Dilayani</span>
-            <span class="qf-badge qf-badge-green" id="activeCountBadge">0 Aktif</span>
+        <div class="col-right">
+          <div class="video-card" id="videoCard">
+            <video id="adVideoPlayer" playsinline style="display:none;"></video>
+            <div class="video-badge" id="videoBadge" style="display:none;">Media Informasi</div>
+            <div class="video-placeholder" id="videoPlaceholder">
+              <img id="videoPlaceholderLogo" src="<?= $e(!empty($settings['org_logo']) ? $url('/' . $settings['org_logo']) : $url('/assets/brand/qflow.png')) ?>" alt="Logo Instansi">
+              <h3 style="font-size:18px;font-weight:800;color:#e2e8f0;">Layar Informasi</h3>
+              <p style="font-size:13px;margin-top:5px;">Unggah video informasi melalui Panel Administrator untuk diputar secara otomatis pada layar ini.</p>
+            </div>
           </div>
-          <div class="active-grid" id="activeGrid"></div>
 
-          <div class="panel-title" style="margin-top:4px;">
-            <span>Riwayat Panggilan Terbaru</span>
-          </div>
-          <div class="hist-list" id="histList"></div>
+          <div class="wait-strip" id="waitStrip"></div>
         </div>
       </div>
 
-      <div class="col-right">
-        <div class="video-card" id="videoCard">
-          <video id="adVideoPlayer" playsinline style="display:none;"></video>
-          <div class="video-badge" id="videoBadge" style="display:none;">Media Informasi</div>
-          <div class="video-placeholder" id="videoPlaceholder">
-            <img id="videoPlaceholderLogo" src="<?= !empty($settings['org_logo']) ? $e($url('/' . $settings['org_logo'])) : '' ?>" alt="Logo Instansi"<?= empty($settings['org_logo']) ? ' style="display:none;"' : '' ?>>
-            <h3 style="font-size:18px;font-weight:800;color:#e2e8f0;">Layar Informasi</h3>
-            <p style="font-size:13px;margin-top:5px;">Unggah video informasi melalui Panel Administrator untuk diputar secara otomatis pada layar ini.</p>
-          </div>
+      <section class="hist-panel" aria-label="Riwayat Panggilan Terbaru">
+        <div class="hist-head">
+          <span>Riwayat Panggilan Terbaru</span>
+          <span class="qf-badge qf-badge-indigo mono" id="histCountBadge">0 / 5</span>
         </div>
-
-        <div class="wait-strip" id="waitStrip"></div>
-      </div>
+        <div class="hist-grid" id="histList"></div>
+      </section>
     </main>
 
     <footer class="disp-footer">
@@ -281,25 +286,14 @@
           const newLogo = d.settings.org_logo || '';
           if (newLogo !== lastOrgLogo) {
             lastOrgLogo = newLogo;
+            const logoSrc = newLogo ? Qflow.url('/' + newLogo) : Qflow.url('/assets/brand/qflow.png');
             const logoBox = document.getElementById('orgLogoBox');
             if (logoBox) {
-              if (newLogo) {
-                logoBox.innerHTML = `<img src="${Qflow.esc(Qflow.url('/' + newLogo))}" alt="Logo Instansi">`;
-                logoBox.style.display = '';
-              } else {
-                logoBox.innerHTML = '';
-                logoBox.style.display = 'none';
-              }
+              logoBox.innerHTML = `<img src="${Qflow.esc(logoSrc)}" alt="Logo Instansi">`;
             }
             const phLogo = document.getElementById('videoPlaceholderLogo');
             if (phLogo) {
-              if (newLogo) {
-                phLogo.src = Qflow.url('/' + newLogo);
-                phLogo.style.display = '';
-              } else {
-                phLogo.removeAttribute('src');
-                phLogo.style.display = 'none';
-              }
+              phLogo.src = logoSrc;
             }
           }
         }
@@ -357,7 +351,7 @@
         document.getElementById('activeCountBadge').textContent = active.length + ' Aktif';
         const activeGrid = document.getElementById('activeGrid');
         if (active.length === 0) {
-          activeGrid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:16px;color:var(--qf-muted);font-size:13px;">Belum ada loket yang sedang melayani</div>';
+          activeGrid.innerHTML = '<div class="active-empty">Belum ada loket yang sedang melayani</div>';
         } else {
           activeGrid.innerHTML = active.slice(0, 6).map((a) => {
             const isRecalling = Number(a.call_count || 1) > 1 || (activeRecallUntil.get(String(a.id)) || 0) > nowMs;
@@ -373,30 +367,45 @@
           }).join('');
         }
 
-        const hist = d.recent_calls || [];
+        const hist = (d.recent_calls || []).slice(0, 5);
         const histList = document.getElementById('histList');
-        if (hist.length === 0) {
-          histList.innerHTML = '<div style="text-align:center;padding:16px;color:var(--qf-muted);font-size:12.5px;">Belum ada riwayat panggilan hari ini</div>';
-        } else {
-          histList.innerHTML = hist.map((h) => {
-            const isRecall = h.event_type === 'recall';
-            const recallTimes = Math.max(1, Number(h.attempt_count || 2) - 1);
-            const isRecallingNow = isRecall && (h.ticket_status === 'serving' || (activeRecallUntil.get(String(h.ticket_id)) || 0) > nowMs);
-            const badgeText = isRecall ? ('PANGGIL ULANG ' + recallTimes + 'x') : 'DIPANGGIL';
-            return `
-              <div class="hist-item ${isRecallingNow ? 'is-recalling' : ''}">
-                <div style="display:flex;align-items:center;gap:10px;">
-                  <span class="mono" style="font-weight:800;font-size:15px;color:#f8fafc;">${Qflow.esc(h.ticket_code)}</span>
-                  <span class="qf-badge ${isRecall ? 'qf-badge-amber' : 'qf-badge-cyan'}">${badgeText}</span>
+        const histCountBadge = document.getElementById('histCountBadge');
+        if (histCountBadge) histCountBadge.textContent = hist.length + ' / 5';
+        const histSlots = [];
+        for (let i = 0; i < 5; i++) {
+          const h = hist[i];
+          if (!h) {
+            histSlots.push(`
+              <div class="hist-card is-empty">
+                <div class="hist-card-top">
+                  <span class="mono hist-code-empty">---</span>
+                  <span class="hist-slot-idx">#${i + 1}</span>
                 </div>
-                <div style="text-align:right;">
-                  <div style="font-weight:700;color:#cbd5e1;">${Qflow.esc(h.counter_label)}</div>
-                  <div style="font-size:11px;color:var(--qf-muted);">${Qflow.esc((h.created_at || '').slice(11, 19))}</div>
+                <div class="hist-card-bot">
+                  <span class="hist-empty-lbl">Belum ada panggilan</span>
                 </div>
               </div>
-            `;
-          }).join('');
+            `);
+            continue;
+          }
+          const isRecall = h.event_type === 'recall';
+          const recallTimes = Math.max(1, Number(h.attempt_count || 2) - 1);
+          const isRecallingNow = isRecall && (h.ticket_status === 'serving' || (activeRecallUntil.get(String(h.ticket_id)) || 0) > nowMs);
+          const badgeText = isRecall ? ('ULANG ' + recallTimes + 'x') : 'DIPANGGIL';
+          histSlots.push(`
+            <div class="hist-card${i === 0 ? ' is-latest' : ''}${isRecallingNow ? ' is-recalling' : ''}">
+              <div class="hist-card-top">
+                <span class="mono hist-code">${Qflow.esc(h.ticket_code)}</span>
+                <span class="qf-badge ${isRecall ? 'qf-badge-amber' : 'qf-badge-cyan'} hist-badge">${badgeText}</span>
+              </div>
+              <div class="hist-card-bot">
+                <span class="hist-loc">${Qflow.esc(h.counter_label)}</span>
+                <span class="mono hist-time">${Qflow.esc((h.created_at || '').slice(11, 19))}</span>
+              </div>
+            </div>
+          `);
         }
+        histList.innerHTML = histSlots.join('');
 
         const svcs = d.services || [];
         document.getElementById('waitStrip').innerHTML = svcs.map((s) => `

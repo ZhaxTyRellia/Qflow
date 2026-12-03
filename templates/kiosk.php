@@ -32,9 +32,11 @@
 
   <header class="kiosk-header">
     <div class="org-wrap">
-      <div class="org-logo" id="kioskOrgLogoBox"<?= empty($settings['org_logo']) ? ' style="display:none;"' : '' ?>>
+      <div class="org-logo" id="kioskOrgLogoBox">
         <?php if (!empty($settings['org_logo'])): ?>
           <img src="<?= $e($url('/' . $settings['org_logo'])) ?>" alt="Logo Instansi">
+        <?php else: ?>
+          <img src="<?= $e($url('/assets/brand/qflow.png')) ?>" alt="Logo Instansi">
         <?php endif; ?>
       </div>
       <div>
@@ -117,13 +119,8 @@
             lastKioskOrgLogo = newLogo;
             const logoBox = document.getElementById('kioskOrgLogoBox');
             if (logoBox) {
-              if (newLogo) {
-                logoBox.innerHTML = `<img src="${Qflow.esc(Qflow.url('/' + newLogo))}" alt="Logo Instansi">`;
-                logoBox.style.display = '';
-              } else {
-                logoBox.innerHTML = '';
-                logoBox.style.display = 'none';
-              }
+              const logoSrc = newLogo ? Qflow.url('/' + newLogo) : Qflow.url('/assets/brand/qflow.png');
+              logoBox.innerHTML = `<img src="${Qflow.esc(logoSrc)}" alt="Logo Instansi">`;
             }
           }
         }
