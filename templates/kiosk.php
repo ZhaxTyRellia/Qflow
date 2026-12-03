@@ -60,10 +60,13 @@
   </main>
 
   <footer class="kiosk-footer">
-    <div><?= $e($settings['org_subtitle'] ?? 'Sistem Antrian Terpadu') ?></div>
+    <span class="qf-badge qf-badge-indigo">INFO</span>
+    <div class="marquee-wrap">
+      <div class="marquee-text" id="kioskRunningText"><?= $e($settings['running_text'] ?? '') ?></div>
+    </div>
     <div class="powered">
       <img src="<?= $e($url('/assets/brand/favicon.png')) ?>" alt="Qflow">
-      <span>Didukung oleh Qflow</span>
+      <span>Qflow</span>
     </div>
   </footer>
 
@@ -106,6 +109,13 @@
     async function loadServices() {
       try {
         const res = await Qflow.api('/api/kiosk/services');
+        if (res.settings) {
+          const rtEl = document.getElementById('kioskRunningText');
+          const nextText = res.settings.running_text || '';
+          if (rtEl && rtEl.textContent !== nextText) {
+            rtEl.textContent = nextText;
+          }
+        }
         const grid = document.getElementById('serviceGrid');
         if (!res.services || res.services.length === 0) {
           grid.innerHTML = '<div class="qf-card" style="padding:40px;text-align:center;color:var(--qf-muted);">Belum ada layanan aktif yang tersedia.</div>';

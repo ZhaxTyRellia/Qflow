@@ -466,7 +466,7 @@
                 <input type="text" id="sOrgAddr" class="qf-input">
               </div>
               <div>
-                <label class="qf-label">Teks Berjalan pada Layar Antrian</label>
+                <label class="qf-label">Teks Berjalan (Layar Antrian &amp; Anjungan Tiket)</label>
                 <textarea id="sRunning" rows="2" class="qf-textarea"></textarea>
               </div>
               <div>
